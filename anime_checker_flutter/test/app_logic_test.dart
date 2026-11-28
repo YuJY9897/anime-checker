@@ -521,8 +521,55 @@ void main() {
     );
   });
 
+  // 마슐은 TMDB 상태가 Returning Series이고 시즌 1의 마지막 화가 2027-01-10
+  // 예정으로 들어 있다. 예전 airsAroundNow는 아래쪽 경계만 봐서, 몇 달 뒤
+  // 예정 화 하나만 있어도 '지금 방영중'이 됐고 편성표에서 빠지지 않았다.
+  test('몇 달 뒤 예정 화만 있는 작품은 방영중이 아니다', () {
+    Anime make(String lastAirDate) => Anime(
+      id: 'mashle',
+      title: '마슐',
+      originalTitle: '',
+      posterUrl: '',
+      genres: const [],
+      status: 'Returning Series',
+      weekday: '토요일',
+      firstAirDate: '2023-04-08',
+      seasons: [
+        AnimeSeason(
+          number: 1,
+          name: '시즌 1',
+          subtitle: '',
+          posterUrl: '',
+          episodes: [Episode(number: 1, title: '1화', airDate: lastAirDate)],
+        ),
+      ],
+      movies: const [],
+      dropped: false,
+    );
+
+    final now = DateTime(2026, 11, 28);
+
+    expect(
+      isOnAirThisWeek(make('2027-01-10'), now: now),
+      isFalse,
+      reason: '43일 뒤 예정 화는 지금 방영중이 아니다',
+    );
+    expect(
+      isOnAirThisWeek(make('2026-11-25'), now: now),
+      isTrue,
+      reason: '사흘 전에 나온 화는 방영중이다',
+    );
+    expect(
+      isOnAirThisWeek(make('2026-12-05'), now: now),
+      isTrue,
+      reason: '이레 뒤 예정 화는 방영중이다',
+    );
+  });
+
+  // 보류는 '지금 안 본다'는 뜻이다. 편성표에 남아 있으면 보류가 아니다.
+  // 예전에는 '보류' 라벨을 붙여 함께 보여줬는데 그게 혼란스러웠다.
   test(
-    'schedule shows only currently airing anime regardless of settings',
+    'schedule excludes dropped anime and ended anime',
     () async {
       final airing = Anime(
         id: 'airing',
@@ -560,7 +607,7 @@ void main() {
 
       final tuesday = controller.scheduleByWeekday['화요일'] ?? const [];
 
-      expect(tuesday.map((anime) => anime.id), contains('airing'));
+      expect(tuesday.map((anime) => anime.id), isNot(contains('airing')));
       expect(tuesday.map((anime) => anime.id), isNot(contains('ended')));
     },
   );

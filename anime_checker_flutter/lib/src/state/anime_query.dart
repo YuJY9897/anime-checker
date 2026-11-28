@@ -173,16 +173,23 @@ bool hasEpisodeAirDates(Anime anime) {
   return false;
 }
 
-/// 최근 14일 안에 나왔거나 앞으로 나올 화가 있는지.
+/// 지금 방영 중인지. 오늘을 가운데 둔 앞뒤 14일 안에 나온(나올) 화가 있어야
+/// 한다.
+///
+/// 예전에는 아래쪽 경계만 봤다. 그래서 몇 달 뒤 예정 화가 하나라도 있으면
+/// 방영이 끝난 작품도 계속 '방영중'이 됐다. 마슐은 마지막 화가 2027-01-10
+/// 예정인데 그것 때문에 편성표에 남아 있었다.
 bool airsAroundNow(Anime anime, {DateTime? now}) {
   final base = now ?? DateTime.now();
   final today = DateTime(base.year, base.month, base.day);
   final from = today.subtract(const Duration(days: 14));
+  final to = today.add(const Duration(days: 14));
   for (final season in mainSeasons(anime)) {
     for (final episode in season.episodes) {
       final date = parseDate(episode.airDate);
       if (date == null) continue;
-      if (!DateTime(date.year, date.month, date.day).isBefore(from)) return true;
+      final day = DateTime(date.year, date.month, date.day);
+      if (!day.isBefore(from) && !day.isAfter(to)) return true;
     }
   }
   return false;
@@ -228,10 +235,12 @@ bool isOnAirThisWeek(Anime anime, {DateTime? now}) {
 
 Map<String, List<Anime>> scheduleByWeekday(AppData data) {
   final map = <String, List<Anime>>{};
-  for (final anime in allAnime(data)) {
+  // 보류한 작품은 넣지 않는다. 안 보기로 하고 뺀 것이 편성표에 남아 있으면
+  // 보류가 보류가 아니다. 예전에는 '보류' 라벨을 붙여 함께 보여줬다.
+  for (final anime in libraryAnime(data)) {
     // TMDB는 완결작도 'Returning Series'로 두는 일이 많다. 상태만 믿으면
     // 다 끝난 작품이 편성표에 영영 남으므로, 회차 정보가 있으면
-    // 최근에 나왔거나 앞으로 나올 화가 있는지 함께 본다.
+    // 지금 방영 중인 화가 있는지 함께 본다.
     if (!isOnAirThisWeek(anime)) continue;
     final storedWeekday = normalizedWeekday(anime.weekday);
     final weekday = storedWeekday.isNotEmpty
