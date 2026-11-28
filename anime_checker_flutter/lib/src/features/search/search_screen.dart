@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/app_controller.dart';
 import '../../core/format/date_text.dart';
 import '../../widgets/anime_card.dart';
+import '../../widgets/series_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/section_header.dart';
 import '../detail/detail_screen.dart';
@@ -81,45 +82,53 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             else
               TwoColumnAnimeGrid(
                 listMode: !controller.settings.showPosterImages,
-                children: controller.searchResults.map((anime) {
-                  final inLibrary = controller.isInLibrary(anime.id);
-                  final wished = controller.isWished(anime.id);
-                  return AnimePosterCard.fromAnime(
-                    anime: anime,
-                    showImage: controller.settings.showPosterImages,
-                    listMode: !controller.settings.showPosterImages,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => DetailScreen.preview(anime: anime),
-                      ),
-                    ),
-                    statusLabel: animeAiringStatusLabel(
-                      anime.firstAirDate,
-                      status: anime.status,
-                    ),
-                    metaLines: [
-                      ...animeBroadcastMetaLines(
-                        anime.firstAirDate,
-                        status: anime.status,
-                        isMovie: anime.isMovie,
-                        withStatus: false,
-                      ),
-                    ],
-                    actions: [
-                      AnimeCardAction(
-                        label: inLibrary ? '추가됨' : '추가',
-                        filled: !inLibrary,
-                        onPressed: inLibrary
-                            ? null
-                            : () => controller.addAnime(anime),
-                      ),
-                      AnimeCardAction(
-                        label: wished ? '찜해제' : '찜',
-                        onPressed: () => controller.toggleWish(anime),
-                      ),
-                    ],
-                  );
-                }).toList(),
+                // 이미 묶어 둔 시리즈는 검색 결과에서도 한 칸으로 접는다.
+                children: controller
+                    .foldIntoSeries(controller.searchResults)
+                    .map((entry) {
+                      if (entry.isGroup) {
+                        return seriesCard(context, controller, entry);
+                      }
+                      final anime = entry.anime!;
+                      final inLibrary = controller.isInLibrary(anime.id);
+                      final wished = controller.isWished(anime.id);
+                      return AnimePosterCard.fromAnime(
+                        anime: anime,
+                        showImage: controller.settings.showPosterImages,
+                        listMode: !controller.settings.showPosterImages,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => DetailScreen.preview(anime: anime),
+                          ),
+                        ),
+                        statusLabel: animeAiringStatusLabel(
+                          anime.firstAirDate,
+                          status: anime.status,
+                        ),
+                        metaLines: [
+                          ...animeBroadcastMetaLines(
+                            anime.firstAirDate,
+                            status: anime.status,
+                            isMovie: anime.isMovie,
+                            withStatus: false,
+                          ),
+                        ],
+                        actions: [
+                          AnimeCardAction(
+                            label: inLibrary ? '추가됨' : '추가',
+                            filled: !inLibrary,
+                            onPressed: inLibrary
+                                ? null
+                                : () => controller.addAnime(anime),
+                          ),
+                          AnimeCardAction(
+                            label: wished ? '찜해제' : '찜',
+                            onPressed: () => controller.toggleWish(anime),
+                          ),
+                        ],
+                      );
+                    })
+                    .toList(),
               ),
           ],
         ],

@@ -42,7 +42,7 @@ class HomeScreen extends ConsumerWidget {
                       showImage: controller.settings.showPosterImages,
                       listMode: !controller.settings.showPosterImages,
                       onTap: () => _open(context, target.anime.id),
-                      metaLines: _metaLines(target),
+                      metaLines: _metaLines(target, controller),
                       onLongPress: () =>
                           _showAnimeMenu(context, controller, target),
                     ),
@@ -55,7 +55,11 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  List<String> _metaLines(EpisodeTarget target) => [
+  /// 새 화는 묶음으로 접지 않는다. '이어볼 화'가 작품마다 달라서 한 칸으로
+  /// 접으면 어느 화를 가리키는지 알 수 없다. 대신 어느 시리즈인지만 적는다.
+  List<String> _metaLines(EpisodeTarget target, AppController controller) => [
+    if (controller.groupOf(target.anime.id) case final group?)
+      group.title,
     '이어볼 화: '
         '${seasonDisplayName(target.season.number, target.season.name)} '
         '${episodeLabel(target.episode)}',

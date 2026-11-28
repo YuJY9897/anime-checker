@@ -6,6 +6,7 @@ import '../../core/format/date_text.dart';
 import '../../core/format/genre_text.dart';
 import '../../data/models/models.dart';
 import '../../widgets/anime_card.dart';
+import '../../widgets/series_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/scroll_top_area.dart';
 import '../detail/detail_screen.dart';
@@ -72,6 +73,9 @@ class LibraryScreen extends ConsumerWidget {
         ? controller.libraryAnime
         : controller.droppedAnime;
     final sorted = _sorted(items, controller);
+    // 묶음은 한 칸이므로 세는 단위도 칸이어야 한다. 작품 수를 세면 화면에
+    // 보이는 카드 수와 어긋난다.
+    final entries = controller.foldIntoSeries(sorted);
     return ScrollTopArea(
       builder: (scrollController) => ListView(
         controller: scrollController,
@@ -82,7 +86,7 @@ class LibraryScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '총 ${items.length}개',
+                    '총 ${entries.length}개',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
@@ -127,7 +131,27 @@ class LibraryScreen extends ConsumerWidget {
           else
             TwoColumnAnimeGrid(
               listMode: !controller.settings.showPosterImages,
-              children: sorted.map((anime) {
+              // 묶은 시리즈는 한 칸으로 접는다. 작품은 보관함에 그대로 있고
+              // 접는 것은 보여줄 때뿐이다.
+              children: entries.map((entry) {
+                if (entry.isGroup) {
+                  return seriesCard(
+                    context,
+                    controller,
+                    entry,
+                    actions: [
+                      AnimeCardAction(
+                        label: mode == LibraryMode.library ? '보류' : '복귀',
+                        onPressed: () {
+                          for (final anime in entry.members) {
+                            controller.toggleDropped(anime.id);
+                          }
+                        },
+                      ),
+                    ],
+                  );
+                }
+                final anime = entry.anime!;
                 final reason = controller.droppedReason(anime.id);
                 final metaLines = [
                   if (anime.isMovie) '극장판',

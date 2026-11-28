@@ -157,7 +157,9 @@ class _DaySection extends StatelessWidget {
             listMode: !controller.settings.showPosterImages,
             horizontalPadding: 0,
             children: items.map((anime) {
-              final isDropped = controller.isDropped(anime.id);
+              // 편성표는 묶음으로 접지 않는다. 요일이 작품마다 달라서 한 칸에
+              // 모으면 어느 요일 칸에 둘지 정할 수 없다. 소속만 적는다.
+              final group = controller.groupOf(anime.id);
               return AnimePosterCard.fromAnime(
                 anime: anime,
                 showImage: controller.settings.showPosterImages,
@@ -165,7 +167,7 @@ class _DaySection extends StatelessWidget {
                 progress: controller.progressRatio(anime),
                 metaLines: [
                   if (newEpisodeIds.contains(anime.id)) '새 화',
-                  if (isDropped) '보류',
+                  if (group != null) group.title,
                   controller.progressLabel(anime),
                   controller.latestWatchLabel(anime),
                 ],
