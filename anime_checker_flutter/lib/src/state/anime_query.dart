@@ -173,6 +173,18 @@ bool hasEpisodeAirDates(Anime anime) {
   return false;
 }
 
+/// 지금 방영 중으로 보는 범위. 오늘을 가운데 둔 앞뒤 14일.
+/// airsAroundNow와 inferredCurrentWeekday가 같은 창을 써야, 편성표에 들어간
+/// 작품의 요일이 그 창 밖 회차에서 나오는 일이 없다.
+({DateTime from, DateTime to}) airingWindow({DateTime? now}) {
+  final base = now ?? DateTime.now();
+  final today = DateTime(base.year, base.month, base.day);
+  return (
+    from: today.subtract(const Duration(days: 14)),
+    to: today.add(const Duration(days: 14)),
+  );
+}
+
 /// 지금 방영 중인지. 오늘을 가운데 둔 앞뒤 14일 안에 나온(나올) 화가 있어야
 /// 한다.
 ///
@@ -180,10 +192,9 @@ bool hasEpisodeAirDates(Anime anime) {
 /// 방영이 끝난 작품도 계속 '방영중'이 됐다. 마슐은 마지막 화가 2027-01-10
 /// 예정인데 그것 때문에 편성표에 남아 있었다.
 bool airsAroundNow(Anime anime, {DateTime? now}) {
-  final base = now ?? DateTime.now();
-  final today = DateTime(base.year, base.month, base.day);
-  final from = today.subtract(const Duration(days: 14));
-  final to = today.add(const Duration(days: 14));
+  final window = airingWindow(now: now);
+  final from = window.from;
+  final to = window.to;
   for (final season in mainSeasons(anime)) {
     for (final episode in season.episodes) {
       final date = parseDate(episode.airDate);
@@ -233,7 +244,7 @@ bool isOnAirThisWeek(Anime anime, {DateTime? now}) {
   return true;
 }
 
-Map<String, List<Anime>> scheduleByWeekday(AppData data) {
+Map<String, List<Anime>> scheduleByWeekday(AppData data, {DateTime? now}) {
   final map = <String, List<Anime>>{};
   // 보류한 작품은 넣지 않는다. 안 보기로 하고 뺀 것이 편성표에 남아 있으면
   // 보류가 보류가 아니다. 예전에는 '보류' 라벨을 붙여 함께 보여줬다.
@@ -241,11 +252,11 @@ Map<String, List<Anime>> scheduleByWeekday(AppData data) {
     // TMDB는 완결작도 'Returning Series'로 두는 일이 많다. 상태만 믿으면
     // 다 끝난 작품이 편성표에 영영 남으므로, 회차 정보가 있으면
     // 지금 방영 중인 화가 있는지 함께 본다.
-    if (!isOnAirThisWeek(anime)) continue;
+    if (!isOnAirThisWeek(anime, now: now)) continue;
     final storedWeekday = normalizedWeekday(anime.weekday);
     final weekday = storedWeekday.isNotEmpty
         ? storedWeekday
-        : inferredCurrentWeekday(anime);
+        : inferredCurrentWeekday(anime, now: now);
     if (weekday.isEmpty) continue;
     map.putIfAbsent(weekday, () => []).add(anime);
   }
@@ -265,18 +276,20 @@ String normalizedWeekday(String value) {
 }
 
 /// 편성 요일이 저장돼 있지 않으면 최근 방영일에서 요일을 추정한다.
-String inferredCurrentWeekday(Anime anime) {
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
+///
+/// 방영 중인지 판정할 때와 같은 창(앞뒤 14일)을 쓴다. 아래쪽만 막으면
+/// '지금 방영중'은 앞뒤 14일로 받으면서 요일은 몇 달 뒤 예정 화에서 가져와,
+/// 작품이 엉뚱한 요일 칸에 올라간다.
+String inferredCurrentWeekday(Anime anime, {DateTime? now}) {
+  final window = airingWindow(now: now);
   DateTime? bestDate;
   for (final season in mainSeasons(anime)) {
     for (final episode in season.episodes) {
       final date = parseDate(episode.airDate);
-      // 바로 아래 14일 창이 이미 범위를 좁힌다.
       // 연도까지 보면 1월 초에 작년 12월 방영분이 전부 걸러져 편성표가 빈다.
       if (date == null) continue;
       final day = DateTime(date.year, date.month, date.day);
-      if (day.isBefore(today.subtract(const Duration(days: 14)))) continue;
+      if (day.isBefore(window.from) || day.isAfter(window.to)) continue;
       // '최근' 방영일이어야 한다. 예전에는 가장 이른 날을 골라
       // 2주 창 맨 앞 회차의 요일이 나왔다.
       if (bestDate == null || day.isAfter(bestDate)) bestDate = day;

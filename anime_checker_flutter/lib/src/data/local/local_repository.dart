@@ -13,14 +13,16 @@ class LocalRepository {
   // 웹 미리보기 전용: 파일 시스템 대신 인메모리 저장(영속성 없음).
   AppData? _webCache;
 
-  Future<File> _dataFile() async {
+  /// 저장 파일 경로. 시험에서 임시 폴더로 바꿔 끼우려고 열어 둔다.
+  @visibleForTesting
+  Future<File> dataFileForTest() async {
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}${Platform.pathSeparator}$_fileName');
   }
 
   Future<AppData> load() async {
     if (kIsWeb) return _webCache ??= sampleAppData();
-    final file = await _dataFile();
+    final file = await dataFileForTest();
     if (!await file.exists()) {
       final data = sampleAppData();
       await save(data);
@@ -28,7 +30,24 @@ class LocalRepository {
     }
     final raw = await file.readAsString();
     if (raw.trim().isEmpty) return AppData.empty();
-    return AppData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    try {
+      return AppData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      // 내용이 깨졌으면 빈 보관함으로 열어 주지 않는다. 그대로 열면 다음
+      // 저장이 실제 기록을 덮어써 되돌릴 방법이 없어진다. 원본을 옆으로
+      // 옮겨 두고 실패를 알린다.
+      final kept = '${file.path}.broken-'
+          '${DateTime.now().millisecondsSinceEpoch}';
+      try {
+        await file.rename(kept);
+      } catch (_) {
+        // 옮기는 것까지 실패하면 원본은 그대로 남는다. 어차피 저장을
+        // 막아야 하므로 아래에서 실패로 알린다.
+      }
+      throw const FormatException(
+        '저장 파일이 깨져 보관함을 열지 못했습니다. 원본은 지우지 않고 따로 보관했습니다.',
+      );
+    }
   }
 
   /// 저장이 겹치면 같은 임시 파일을 두고 다투다 rename이 실패한다.
@@ -47,7 +66,7 @@ class LocalRepository {
   }
 
   Future<void> _write(AppData data) async {
-    final file = await _dataFile();
+    final file = await dataFileForTest();
     await file.parent.create(recursive: true);
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(data.toPrettyJson(), flush: true);

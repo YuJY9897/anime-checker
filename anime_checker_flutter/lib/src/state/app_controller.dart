@@ -100,6 +100,10 @@ class AppController extends ChangeNotifier {
 
   Map<String, List<Anime>> get scheduleByWeekday => query.scheduleByWeekday(data);
 
+  /// 시험에서 날짜를 고정하려고 둔 입구. 화면은 위의 getter를 쓴다.
+  Map<String, List<Anime>> scheduleByWeekdayAt(DateTime now) =>
+      query.scheduleByWeekday(data, now: now);
+
   String normalizedWeekday(String value) => query.normalizedWeekday(value);
 
   String inferredCurrentWeekday(Anime anime) =>
@@ -620,7 +624,9 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> resetAllData() async {
-    await _commit(AppData.empty().copyWith(settings: settings));
+    // 직접 '전부 지우기'를 고른 경우다. 불러오기가 실패해 저장이 막혀 있어도
+    // 이건 통과시켜야 사용자가 빠져나올 수 있다.
+    await _commit(AppData.empty().copyWith(settings: settings), force: true);
   }
 
   Future<File> exportBackup() async {
@@ -648,11 +654,14 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> restoreBackup(AppData backup) async =>
-      _commit(backup.copyWith(updatedAt: DateTime.now()));
+      _commit(backup.copyWith(updatedAt: DateTime.now()), force: true);
 
-  Future<void> _commit(AppData next) async {
+  Future<void> _commit(AppData next, {bool force = false}) async {
     data = next.copyWith(updatedAt: DateTime.now());
-    await _localRepository.save(data);
+    // 불러오기가 실패한 상태에서 저장하면 깨진 원본 자리에 빈 보관함이
+    // 덮여 쓰인다. 백업 복원만 예외로 두고, 그때 정상 상태로 되돌린다.
+    if (force) error = null;
+    if (error == null) await _localRepository.save(data);
     notifyListeners();
   }
 }

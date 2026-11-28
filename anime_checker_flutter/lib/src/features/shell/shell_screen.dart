@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../widgets/ambient_background.dart';
+import '../backup/backup_screen.dart';
 import '../home/main_sections.dart';
 import '../patch_notes/patch_notes_screen.dart';
 import '../search/search_screen.dart';
@@ -149,7 +150,11 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
           ],
         ),
         body: AmbientBackground(
-          child: controller.ready
+          // 불러오기가 실패하면 빈 보관함처럼 보여서는 안 된다. 기록이
+          // 사라진 줄 알고 다시 쌓기 시작하면 복원할 기회를 놓친다.
+          child: controller.error != null
+              ? _LoadFailedBody(message: controller.error!)
+              : controller.ready
               ? MainSectionBody(section: section)
               : const Center(child: CircularProgressIndicator()),
         ),
@@ -245,6 +250,61 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       const SnackBar(
         content: Text('한 번 더 누르면 종료됩니다.'),
         duration: Duration(seconds: 2),
+      ),
+    );
+  }
+}
+
+/// 저장 파일을 못 읽었을 때 보여 주는 화면. 빈 목록 대신 이걸 띄워
+/// 백업 복원으로 안내한다.
+class _LoadFailedBody extends StatelessWidget {
+  const _LoadFailedBody({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.folder_off_outlined,
+              size: 48,
+              color: theme.colorScheme.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '기록을 불러오지 못했습니다',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '여기서 기록을 고치거나 추가해도 저장되지 않습니다. '
+              '백업 파일이 있으면 복원해 주세요.',
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BackupScreen()),
+              ),
+              icon: const Icon(Icons.restore),
+              label: const Text('백업 복원'),
+            ),
+          ],
+        ),
       ),
     );
   }

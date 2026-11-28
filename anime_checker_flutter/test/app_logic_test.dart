@@ -29,6 +29,20 @@ class FakeRepository extends LocalRepository {
   }
 }
 
+/// 저장 파일이 깨진 상황을 흉내 낸다. 불러오기만 실패하고 저장은 세어 둔다.
+class BrokenLoadRepository extends LocalRepository {
+  int saveCount = 0;
+
+  @override
+  Future<AppData> load() async =>
+      throw const FormatException('저장 파일이 깨졌습니다.');
+
+  @override
+  Future<void> save(AppData data) async {
+    saveCount += 1;
+  }
+}
+
 class FakeApiClient extends AnimeApiClient {
   @override
   Future<List<Anime>> search(String query) async => const [];
@@ -563,6 +577,74 @@ void main() {
       isOnAirThisWeek(make('2026-12-05'), now: now),
       isTrue,
       reason: '이레 뒤 예정 화는 방영중이다',
+    );
+  });
+
+  // 깨진 저장 파일 위에 빈 보관함을 덮어쓰면 기록이 영구히 날아간다.
+  // 불러오기가 실패한 동안에는 저장을 막고, 복원·초기화만 통과시킨다.
+  test('불러오기가 실패하면 저장을 막고 복원만 통과시킨다', () async {
+    final repo = BrokenLoadRepository();
+    final controller = AppController(repo, FakeApiClient());
+    await controller.load();
+
+    expect(controller.error, isNotNull, reason: '실패를 화면에 알려야 한다');
+
+    await controller.updateSettings(
+      controller.settings.copyWith(darkMode: true),
+    );
+    expect(repo.saveCount, 0, reason: '실패 상태에서 덮어쓰면 안 된다');
+
+    await controller.restoreBackup(
+      AppData.empty().copyWith(animeNotes: {'1': '메모'}),
+    );
+    expect(repo.saveCount, 1, reason: '복원은 통과해야 빠져나올 수 있다');
+    expect(controller.error, isNull);
+  });
+
+  // 방영 판정은 앞뒤 14일로 하면서 요일은 창 밖 예정 화에서 가져오면,
+  // 작품이 편성표에서 사라지는 대신 엉뚱한 요일 칸에 올라간다.
+  // 2026-12-05는 토요일, 2027-01-10은 일요일이다.
+  test('저장 요일이 없으면 창 안의 회차에서만 요일을 뽑는다', () async {
+    final anime = Anime(
+      id: 'infer',
+      title: '요일 추론',
+      originalTitle: '',
+      posterUrl: '',
+      genres: const [],
+      status: 'Returning Series',
+      weekday: '',
+      firstAirDate: '2026-10-03',
+      seasons: [
+        AnimeSeason(
+          number: 1,
+          name: '시즌 1',
+          subtitle: '',
+          posterUrl: '',
+          episodes: [
+            Episode(number: 1, title: '1화', airDate: '2026-12-05'),
+            Episode(number: 2, title: '2화', airDate: '2027-01-10'),
+          ],
+        ),
+      ],
+      movies: const [],
+      dropped: false,
+    );
+    final repo = FakeRepository()
+      ..saved = AppData.empty().copyWith(animeList: {'infer': anime});
+    final controller = AppController(repo, FakeApiClient());
+    await controller.load();
+
+    final schedule = controller.scheduleByWeekdayAt(DateTime(2026, 11, 28));
+
+    expect(
+      schedule['토요일']?.map((a) => a.id),
+      contains('infer'),
+      reason: '이레 뒤 토요일 회차가 창 안이다',
+    );
+    expect(
+      schedule['일요일']?.map((a) => a.id) ?? const [],
+      isNot(contains('infer')),
+      reason: '43일 뒤 일요일 회차는 창 밖이라 요일을 주면 안 된다',
     );
   });
 

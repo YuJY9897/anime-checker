@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:anime_checker_flutter/src/data/local/local_repository.dart';
 import 'package:anime_checker_flutter/src/data/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,4 +69,36 @@ void main() {
   test('JSON 배열은 거부한다', () {
     expect(() => repo.parseBackup('[1, 2, 3]'), throwsFormatException);
   });
+
+  // 깨진 저장 파일을 지우고 새로 쓰면 되돌릴 방법이 없다. 읽기 실패는
+  // 조용히 빈 보관함으로 넘어가지 말고 실패로 올라와야 한다.
+  test('깨진 저장 파일은 조용히 빈 보관함이 되지 않는다', () async {
+    final dir = await Directory.systemTemp.createTemp('anime-broken');
+    final file = File('${dir.path}/anime_checker_data.json');
+    await file.writeAsString('{"animeList": ');
+
+    final probe = _FixedPathRepository(file);
+
+    await expectLater(probe.load(), throwsFormatException);
+    expect(await file.exists(), isFalse, reason: '원본은 옆으로 옮겨 둔다');
+    final kept = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.contains('.broken-'))
+        .toList();
+    expect(kept, hasLength(1), reason: '원본을 지우지 않고 남겨야 한다');
+    expect(await kept.first.readAsString(), '{"animeList": ');
+
+    await dir.delete(recursive: true);
+  });
+}
+
+/// 저장 위치만 시험용 경로로 바꾼다. 읽고 쓰는 방식은 실제와 같다.
+class _FixedPathRepository extends LocalRepository {
+  _FixedPathRepository(this.file);
+
+  final File file;
+
+  @override
+  Future<File> dataFileForTest() async => file;
 }
