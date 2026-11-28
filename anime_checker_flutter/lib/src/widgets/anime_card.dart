@@ -28,6 +28,7 @@ class AnimePosterCard extends StatefulWidget {
     this.showImage = true,
     this.listMode = false,
     this.statusLabel = '',
+    this.badge = '',
     this.progress,
     this.onLongPress,
   });
@@ -70,6 +71,9 @@ class AnimePosterCard extends StatefulWidget {
   /// 방영중·완결 같은 상태. 제목 아래에 작은 칩으로 올린다.
   /// 「정보 확인 중」처럼 알려 주는 게 없는 값은 칩을 띄우지 않는다.
   final String statusLabel;
+
+  /// 표지 오른쪽 위에 다는 작은 꼬리표. 묶은 시리즈임을 한눈에 알리는 데 쓴다.
+  final String badge;
 
   bool get _showStatusChip =>
       statusLabel.trim().isNotEmpty && !statusLabel.contains('확인 중');
@@ -254,6 +258,8 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
               left: 10,
               child: _statusChip(context, colors, onPoster: true),
             ),
+          if (widget.badge.trim().isNotEmpty)
+            Positioned(top: 10, right: 10, child: _badgeChip(context, colors)),
           Positioned(
             left: 12,
             right: 12,
@@ -304,6 +310,25 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
       ),
     );
   }
+
+  /// 묶은 시리즈임을 알리는 꼬리표. 상태 칩과 겹치지 않게 반대쪽에 둔다.
+  Widget _badgeChip(BuildContext context, ColorScheme colors) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: colors.primary.withValues(alpha: 0.92),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      widget.badge,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: colors.onPrimary,
+        fontWeight: FontWeight.w900,
+        height: 1.1,
+      ),
+    ),
+  );
 
   /// 상태를 칩으로 띄울 때 쓸 색. 회색 글자로 묻히지 않게 방영중만
   /// 민트로 올리고, 방영예정은 중간, 완결은 흐리게 둔다.

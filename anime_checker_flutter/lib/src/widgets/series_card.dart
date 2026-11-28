@@ -31,6 +31,7 @@ AnimePosterCard seriesCard(
     showImage: controller.settings.showPosterImages,
     listMode: !controller.settings.showPosterImages,
     statusLabel: airing ? '방영중' : '',
+    badge: '시리즈 ${entry.members.length}',
     progress: ratio,
     metaLines: [
       [
