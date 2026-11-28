@@ -9,6 +9,7 @@ import '../../core/format/genre_text.dart';
 import '../../data/models/models.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/section_header.dart';
+import '../series/series_edit_screen.dart';
 import 'episode_screen.dart';
 
 class DetailScreen extends ConsumerWidget {
@@ -54,6 +55,107 @@ class DetailScreen extends ConsumerWidget {
     }
     return _buildDetail(context, controller, anime);
   }
+
+  /// 이 작품이 속한 시리즈. 묶여 있으면 형제 작품을 본편·외전으로 나눠
+  /// 보여주고, 묶이지 않았으면 묶을 수 있게 한다.
+  ///
+  /// 묶어도 작품은 보관함에 그대로 있고 시청 기록 좌표도 바뀌지 않는다.
+  Widget _seriesSection(
+    BuildContext context,
+    AppController controller,
+    Anime anime,
+  ) {
+    final group = controller.groupOf(anime.id);
+    if (group == null) {
+      final mates = controller.suggestSeriesMates(anime);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+        child: OutlinedButton.icon(
+          onPressed: () => _editSeries(context, controller, anime),
+          icon: const Icon(Icons.library_add_outlined, size: 18),
+          label: Text(
+            mates.isEmpty ? '시리즈로 묶기' : '시리즈로 묶기 (${mates.length}개 추천)',
+          ),
+        ),
+      );
+    }
+
+    final main = controller.groupMainAnime(group);
+    final side = controller.groupSideAnime(group);
+    final colors = Theme.of(context).colorScheme;
+
+    Widget chip(Anime item, {required bool isSide}) {
+      final current = item.id == anime.id;
+      return ActionChip(
+        avatar: Icon(
+          current ? Icons.my_location : Icons.play_circle_outline,
+          size: 17,
+          color: current ? colors.primary : colors.onSurfaceVariant,
+        ),
+        label: Text(item.title),
+        onPressed: current
+            ? null
+            : () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => DetailScreen(animeId: item.id),
+                ),
+              ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  group.title,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _editSeries(context, controller, anime),
+                child: const Text('편집'),
+              ),
+            ],
+          ),
+          if (main.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('본편', style: Theme.of(context).textTheme.labelSmall),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final item in main) chip(item, isSide: false)],
+            ),
+          ],
+          if (side.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('외전', style: Theme.of(context).textTheme.labelSmall),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final item in side) chip(item, isSide: true)],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editSeries(
+    BuildContext context,
+    AppController controller,
+    Anime anime,
+  ) => Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => SeriesEditScreen(animeId: anime.id)),
+  );
 
   /// 한국에서 지금 볼 수 있는 곳. 환경설정에서 고른 곳만 추려서 보여준다.
   /// 자료는 JustWatch 것이고, TMDB 약관상 출처를 밝혀야 해서 같이 적는다.
@@ -332,6 +434,7 @@ class DetailScreen extends ConsumerWidget {
               ),
             ),
           _watchProviders(context, controller, anime),
+          if (inLibrary) _seriesSection(context, controller, anime),
           if (mainSeasons.isNotEmpty || inLibrary) SectionHeader(title: '본편'),
           if (mainSeasons.isEmpty && !inLibrary)
             const SizedBox.shrink()

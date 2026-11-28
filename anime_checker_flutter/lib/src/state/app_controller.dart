@@ -16,6 +16,7 @@ import 'anime_mutation.dart' as mutate;
 import 'anime_query.dart' as query;
 import 'episode_sync.dart' as sync;
 import 'season_migration.dart' as migration;
+import 'series_query.dart' as series;
 
 final localRepositoryProvider = Provider<LocalRepository>(
   (ref) => LocalRepository(),
@@ -526,6 +527,91 @@ class AppController extends ChangeNotifier {
       ),
     );
   }
+
+  // --- 시리즈 묶음 ----------------------------------------------------------
+
+  List<series.SeriesEntry> foldIntoSeries(List<Anime> items) =>
+      series.foldIntoSeries(data, items);
+
+  SeriesGroup? groupOf(String animeId) => series.groupOf(data, animeId);
+
+  List<Anime> groupMainAnime(SeriesGroup group) =>
+      series.groupMainAnime(data, group);
+
+  List<Anime> groupSideAnime(SeriesGroup group) =>
+      series.groupSideAnime(data, group);
+
+  ({int watched, int total}) groupProgress(SeriesGroup group) =>
+      series.groupProgress(data, group);
+
+  List<Anime> suggestSeriesMates(Anime anime) =>
+      series.suggestSeriesMates(data, anime);
+
+  /// 기준 작품과 다른 작품을 한 시리즈로 잇는다.
+  ///
+  /// 둘을 한 번에 넣는다. 하나씩 넣으면 멤버가 한 개뿐인 중간 상태가 생기고,
+  /// 그 상태는 묶음이 아니라서 저장할 때 지워진다. 그래서 두 번째 작품이
+  /// 이어받을 그룹이 사라진다.
+  ///
+  /// 작품은 animeList에 그대로 남고 시청 기록 좌표도 바뀌지 않는다.
+  Future<String> linkSeries({
+    required String anchorId,
+    required String otherId,
+    bool otherIsSide = false,
+    String? groupId,
+    String? newTitle,
+  }) async {
+    final next = Map<String, SeriesGroup>.from(data.seriesGroups);
+    // 다른 그룹에 들어 있던 작품이면 먼저 뺀다. 두 곳에 동시에 있을 수 없다.
+    next.updateAll((key, group) => group.without(otherId));
+    final id = groupId ?? 'g${DateTime.now().microsecondsSinceEpoch}';
+    var group =
+        next[id] ??
+        SeriesGroup(
+          id: id,
+          title: newTitle ?? data.animeList[anchorId]?.title ?? '새 시리즈',
+        );
+    if (!group.contains(anchorId)) {
+      group = group.with_(anchorId, asSide: false);
+    }
+    next[id] = group.with_(otherId, asSide: otherIsSide);
+    await _commit(data.copyWith(seriesGroups: _withoutEmpty(next)));
+    return id;
+  }
+
+  /// 이미 묶인 작품을 본편과 외전 사이에서 옮긴다.
+  Future<void> moveInSeries({
+    required String animeId,
+    required String groupId,
+    required bool asSide,
+  }) async {
+    final group = data.seriesGroups[groupId];
+    if (group == null) return;
+    final next = Map<String, SeriesGroup>.from(data.seriesGroups);
+    next[groupId] = group.with_(animeId, asSide: asSide);
+    await _commit(data.copyWith(seriesGroups: next));
+  }
+
+  /// 작품을 시리즈에서 뺀다. 그룹이 비면 그룹 자체가 사라진다.
+  Future<void> removeFromSeries(String animeId) async {
+    final next = Map<String, SeriesGroup>.from(data.seriesGroups);
+    next.updateAll((key, group) => group.without(animeId));
+    await _commit(data.copyWith(seriesGroups: _withoutEmpty(next)));
+  }
+
+  Future<void> renameSeries(String groupId, String title) async {
+    final group = data.seriesGroups[groupId];
+    if (group == null || title.trim().isEmpty) return;
+    final next = Map<String, SeriesGroup>.from(data.seriesGroups);
+    next[groupId] = group.copyWith(title: title.trim());
+    await _commit(data.copyWith(seriesGroups: next));
+  }
+
+  /// 작품 하나짜리 그룹은 묶음이 아니다. 비거나 하나만 남으면 지운다.
+  Map<String, SeriesGroup> _withoutEmpty(Map<String, SeriesGroup> groups) => {
+    for (final entry in groups.entries)
+      if (entry.value.allIds.length > 1) entry.key: entry.value,
+  };
 
   // --- 설정·백업 ------------------------------------------------------------
 

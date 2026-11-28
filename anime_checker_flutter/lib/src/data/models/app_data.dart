@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'anime.dart';
 import 'app_settings.dart';
+import 'series_group.dart';
 import 'wish_item.dart';
 
 class AppData {
@@ -14,6 +15,7 @@ class AppData {
     required this.animeNotes,
     required this.droppedReasons,
     required this.animeSyncedAt,
+    required this.seriesGroups,
     required this.lastSeenPatchVersion,
     required this.updatedAt,
     required this.backupVersion,
@@ -30,6 +32,7 @@ class AppData {
     animeNotes: const {},
     droppedReasons: const {},
     animeSyncedAt: const {},
+    seriesGroups: const {},
     lastSeenPatchVersion: '',
     updatedAt: DateTime.now(),
     backupVersion: 1,
@@ -48,6 +51,10 @@ class AppData {
   /// 작품별 마지막 회차 동기화 시각(ISO8601).
   final Map<String, String> animeSyncedAt;
 
+  /// 사용자가 묶은 시리즈. 그룹 id -> 그룹.
+  /// 작품 자체는 animeList에 그대로 있고 시청 기록 좌표도 바뀌지 않는다.
+  final Map<String, SeriesGroup> seriesGroups;
+
   /// 사용자가 마지막으로 확인한 업데이트 안내 버전.
   final String lastSeenPatchVersion;
   final DateTime updatedAt;
@@ -64,6 +71,7 @@ class AppData {
     Map<String, String>? animeNotes,
     Map<String, String>? droppedReasons,
     Map<String, String>? animeSyncedAt,
+    Map<String, SeriesGroup>? seriesGroups,
     String? lastSeenPatchVersion,
     DateTime? updatedAt,
     int? backupVersion,
@@ -78,6 +86,7 @@ class AppData {
     animeNotes: animeNotes ?? this.animeNotes,
     droppedReasons: droppedReasons ?? this.droppedReasons,
     animeSyncedAt: animeSyncedAt ?? this.animeSyncedAt,
+    seriesGroups: seriesGroups ?? this.seriesGroups,
     lastSeenPatchVersion: lastSeenPatchVersion ?? this.lastSeenPatchVersion,
     updatedAt: updatedAt ?? this.updatedAt,
     backupVersion: backupVersion ?? this.backupVersion,
@@ -115,6 +124,13 @@ class AppData {
       animeNotes: stringMapFrom(json['animeNotes']),
       droppedReasons: stringMapFrom(json['droppedReasons']),
       animeSyncedAt: stringMapFrom(json['animeSyncedAt']),
+      // 이 키가 없던 저장본과 백업도 그대로 열린다. 빈 묶음이 된다.
+      seriesGroups: (json['seriesGroups'] as Map? ?? const {}).map(
+        (key, item) => MapEntry(
+          '$key',
+          SeriesGroup.fromJson(Map<String, dynamic>.from(item as Map)),
+        ),
+      ),
       lastSeenPatchVersion: json['lastSeenPatchVersion'] as String? ?? '',
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
@@ -138,6 +154,9 @@ class AppData {
     'animeNotes': animeNotes,
     'droppedReasons': droppedReasons,
     'animeSyncedAt': animeSyncedAt,
+    'seriesGroups': seriesGroups.map(
+      (key, value) => MapEntry(key, value.toJson()),
+    ),
     'lastSeenPatchVersion': lastSeenPatchVersion,
     'updatedAt': updatedAt.toIso8601String(),
     'backupVersion': backupVersion,

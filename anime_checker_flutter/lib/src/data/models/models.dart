@@ -8,4 +8,5 @@ export 'data_diagnostics.dart';
 export 'episode.dart';
 export 'episode_target.dart';
 export 'news_article.dart';
+export 'series_group.dart';
 export 'wish_item.dart';
