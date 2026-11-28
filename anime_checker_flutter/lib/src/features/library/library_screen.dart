@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
+import '../../state/series_query.dart';
 import '../../core/format/date_text.dart';
 import '../../core/format/genre_text.dart';
 import '../../data/models/models.dart';
@@ -72,10 +73,10 @@ class LibraryScreen extends ConsumerWidget {
     final items = mode == LibraryMode.library
         ? controller.libraryAnime
         : controller.droppedAnime;
-    final sorted = _sorted(items, controller);
-    // 묶음은 한 칸이므로 세는 단위도 칸이어야 한다. 작품 수를 세면 화면에
-    // 보이는 카드 수와 어긋난다.
-    final entries = controller.foldIntoSeries(sorted);
+    // 묶음은 한 칸이므로 세는 단위도, 정렬하는 단위도 칸이어야 한다.
+    // 작품으로 정렬하고 나서 접으면 묶음이 첫 멤버 자리에 끼어, 진행률
+    // 50%인 묶음이 95% 카드 위에 오고 가나다순도 어긋난다.
+    final entries = _sortedEntries(controller.foldIntoSeries(items), controller);
     return ScrollTopArea(
       builder: (scrollController) => ListView(
         controller: scrollController,
@@ -197,30 +198,34 @@ class LibraryScreen extends ConsumerWidget {
     );
   }
 
-  List<Anime> _sorted(List<Anime> items, AppController controller) {
-    final sorted = [...items];
-    final sort = LibrarySortText.fromKey(controller.settings.librarySort);
-    switch (sort) {
+  /// 보여줄 칸을 정렬한다. 묶음 한 칸은 안에 든 작품을 합쳐서 본다.
+  List<SeriesEntry> _sortedEntries(
+    List<SeriesEntry> entries,
+    AppController controller,
+  ) {
+    double ratioOf(SeriesEntry entry) {
+      final progress = controller.animeProgress(entry.animeList);
+      return progress.total == 0 ? 0 : progress.watched / progress.total;
+    }
+
+    DateTime airOf(SeriesEntry entry) => entry.animeList
+        .map(_latestAirDate)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+
+    final sorted = [...entries];
+    switch (LibrarySortText.fromKey(controller.settings.librarySort)) {
       case LibrarySort.title:
         sorted.sort((a, b) => a.title.compareTo(b.title));
       case LibrarySort.recentAirDate:
-        sorted.sort((a, b) => _latestAirDate(b).compareTo(_latestAirDate(a)));
+        sorted.sort((a, b) => airOf(b).compareTo(airOf(a)));
       case LibrarySort.lowProgress:
-        sorted.sort(
-          (a, b) => controller
-              .progressRatio(a)
-              .compareTo(controller.progressRatio(b)),
-        );
+        sorted.sort((a, b) => ratioOf(a).compareTo(ratioOf(b)));
       case LibrarySort.highProgress:
-        sorted.sort(
-          (a, b) => controller
-              .progressRatio(b)
-              .compareTo(controller.progressRatio(a)),
-        );
+        sorted.sort((a, b) => ratioOf(b).compareTo(ratioOf(a)));
       case LibrarySort.completedFirst:
         sorted.sort((a, b) {
-          final aDone = controller.progressRatio(a) >= 1;
-          final bDone = controller.progressRatio(b) >= 1;
+          final aDone = ratioOf(a) >= 1;
+          final bDone = ratioOf(b) >= 1;
           if (aDone != bDone) return aDone ? -1 : 1;
           return a.title.compareTo(b.title);
         });

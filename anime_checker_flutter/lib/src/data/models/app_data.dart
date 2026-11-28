@@ -125,12 +125,20 @@ class AppData {
       droppedReasons: stringMapFrom(json['droppedReasons']),
       animeSyncedAt: stringMapFrom(json['animeSyncedAt']),
       // 이 키가 없던 저장본과 백업도 그대로 열린다. 빈 묶음이 된다.
-      seriesGroups: (json['seriesGroups'] as Map? ?? const {}).map(
-        (key, item) => MapEntry(
+      seriesGroups: (json['seriesGroups'] as Map? ?? const {}).map((
+        key,
+        item,
+      ) {
+        final group = SeriesGroup.fromJson(
+          Map<String, dynamic>.from(item as Map),
+        );
+        // 맵의 키와 그룹의 id가 어긋나면(손으로 고친 백업 등) 화면이
+        // id로 찾을 때 그룹을 못 찾는다. 찾는 쪽이 쓰는 키에 맞춘다.
+        return MapEntry(
           '$key',
-          SeriesGroup.fromJson(Map<String, dynamic>.from(item as Map)),
-        ),
-      ),
+          group.id == '$key' ? group : group.withId('$key'),
+        );
+      }),
       lastSeenPatchVersion: json['lastSeenPatchVersion'] as String? ?? '',
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ??

@@ -107,9 +107,19 @@ class _SeriesEditScreenState extends ConsumerState<SeriesEditScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             )
-          else
+          else ...[
             for (final item in others.take(30))
               _addRow(context, controller, anime, item, suggested: false),
+            // 30개에서 끊어 놓고 아무 말이 없으면 작품이 없는 줄 안다.
+            if (others.length > 30)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  '${others.length}개 중 30개만 보여요. 위에 이름을 넣어 찾아보세요.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -173,7 +183,15 @@ class _SeriesEditScreenState extends ConsumerState<SeriesEditScreen> {
     Anime target, {
     required bool suggested,
   }) {
+    // 작품은 한 묶음에만 들어갈 수 있다. 다른 묶음에 있던 것을 가져오면
+    // 그쪽에서 빠지고, 그쪽에 둘만 있었다면 그 묶음 자체가 사라진다.
+    // 말없이 지워 버리면 안 되므로 먼저 확인받는다.
+    final from = controller.groupOf(target.id);
+
     Future<void> add({required bool asSide}) async {
+      if (from != null && !await _confirmMove(context, controller, from)) {
+        return;
+      }
       final group = controller.groupOf(anime.id);
       await controller.linkSeries(
         anchorId: anime.id,
@@ -189,6 +207,13 @@ class _SeriesEditScreenState extends ConsumerState<SeriesEditScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(target.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: from == null
+          ? null
+          : Text(
+              '지금 ‘${from.title}’에 있어요',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -203,6 +228,40 @@ class _SeriesEditScreenState extends ConsumerState<SeriesEditScreen> {
         ],
       ),
     );
+  }
+
+  /// 다른 묶음에서 작품을 빼 올 때 확인받는다. 그 묶음이 사라질 때는
+  /// 사라진다고 분명히 적는다.
+  Future<bool> _confirmMove(
+    BuildContext context,
+    AppController controller,
+    SeriesGroup from,
+  ) async {
+    final willVanish = from.allIds.length <= 2;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('다른 묶음에서 옮길까요?'),
+        content: Text(
+          willVanish
+              ? '이 작품은 ‘${from.title}’에 있어요. 옮기면 그 묶음에 한 편만 남아'
+                    ' 묶음이 사라집니다. 작품과 시청 기록은 그대로 남습니다.'
+              : '이 작품은 ‘${from.title}’에 있어요. 옮기면 그 묶음에서 빠집니다.'
+                    ' 작품과 시청 기록은 그대로 남습니다.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('옮기기'),
+          ),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   /// 두 제목에서 공통으로 앞에 오는 부분을 시리즈 이름으로 쓴다.
@@ -241,6 +300,18 @@ class _SeriesEditScreenState extends ConsumerState<SeriesEditScreen> {
         ],
       ),
     );
-    if (next != null) await controller.renameSeries(group.id, next);
+    if (next == null) return;
+    // 빈 이름은 저장되지 않는다. 아무 일도 없으면 눌린 줄 모르므로 알린다.
+    if (next.trim().isEmpty) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('시리즈 이름을 비워 둘 수는 없어요.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    await controller.renameSeries(group.id, next);
   }
 }

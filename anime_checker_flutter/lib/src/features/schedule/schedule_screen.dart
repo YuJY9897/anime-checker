@@ -63,6 +63,7 @@ class ScheduleScreen extends ConsumerWidget {
               // 예전 문구는 '요일을 알아내지 못했다'였는데 실제 이유와 달랐다.
               // 비는 진짜 이유는 최근 2주 안에 나온 화가 없다는 것이다.
               message: '보관함에 최근 2주 안에 새 화가 나온 작품이 없어요. '
+                  '보류한 작품은 편성표에 넣지 않습니다. '
                   '회차 정보가 오래됐으면 다시 받아 보세요.',
               icon: Icons.calendar_month_outlined,
               actionLabel: controller.refreshingAll ? null : '회차 다시 받기',
@@ -158,16 +159,16 @@ class _DaySection extends StatelessWidget {
             horizontalPadding: 0,
             children: items.map((anime) {
               // 편성표는 묶음으로 접지 않는다. 요일이 작품마다 달라서 한 칸에
-              // 모으면 어느 요일 칸에 둘지 정할 수 없다. 소속만 적는다.
+              // 모으면 어느 요일 칸에 둘지 정할 수 없다. 소속은 시리즈 줄에 적는다.
               final group = controller.groupOf(anime.id);
               return AnimePosterCard.fromAnime(
                 anime: anime,
                 showImage: controller.settings.showPosterImages,
                 listMode: !controller.settings.showPosterImages,
                 progress: controller.progressRatio(anime),
+                seriesTitle: group?.title ?? '',
                 metaLines: [
                   if (newEpisodeIds.contains(anime.id)) '새 화',
-                  if (group != null) group.title,
                   controller.progressLabel(anime),
                   controller.latestWatchLabel(anime),
                 ],

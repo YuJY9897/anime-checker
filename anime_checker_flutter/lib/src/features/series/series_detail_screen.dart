@@ -89,48 +89,56 @@ class SeriesDetailScreen extends ConsumerWidget {
         : (main.firstOrNull ?? side.firstOrNull)?.posterUrl ?? '';
     final hasPoster = poster.trim().isNotEmpty;
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
-    final ratio = progress.total == 0
-        ? 0.0
-        : progress.watched / progress.total;
+    final ratio = progress.total == 0 ? 0.0 : progress.watched / progress.total;
 
-    return SizedBox(
-      height: topInset + 196,
+    // 높이를 못으로 박으면 제목이 두 줄이거나 글씨 크기를 키운 기기에서
+    // 내용이 넘쳐 잘린다. 최소 높이만 주고 내용이 길면 늘어나게 둔다.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: topInset + 196),
       // BackdropFilter는 제 경계를 안 지키고 밖까지 번진다.
       child: ClipRect(
         child: Stack(
-          fit: StackFit.expand,
+          // 자리를 잡지 않은 자식(아래 Padding)이 높이를 정하고, 배경은
+          // 그 높이에 맞춰 깔린다. 내용은 아래쪽에 붙인다.
+          alignment: Alignment.bottomLeft,
           children: [
             if (hasPoster)
-              Image.network(
-                poster,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const SizedBox.shrink(),
+              Positioned.fill(
+                child: Image.network(
+                  poster,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const SizedBox.shrink(),
+                ),
               ),
             if (hasPoster)
-              BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: const ColoredBox(color: Color(0x66000000)),
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: const ColoredBox(color: Color(0x66000000)),
+                ),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    colors.surface.withValues(alpha: 0.45),
-                    colors.surface.withValues(alpha: 0.82),
-                    colors.surface,
-                  ],
-                  stops: const [0, 0.62, 1],
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      colors.surface.withValues(alpha: 0.45),
+                      colors.surface.withValues(alpha: 0.82),
+                      colors.surface,
+                    ],
+                    stops: const [0, 0.62, 1],
+                  ),
                 ),
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(16, topInset - 4, 16, 16),
+              padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     '시리즈',

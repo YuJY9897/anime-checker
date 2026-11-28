@@ -65,6 +65,13 @@ List<SeriesEntry> foldIntoSeries(AppData data, List<Anime> items) {
       for (final id in group.allIds)
         if (byId[id] != null) byId[id]!,
     ];
+    // 걸러진 목록에 한 편만 남았으면 묶어 보여줄 것이 없다. 묶음으로 두면
+    // '시리즈 1' 카드가 생기고, 보류가 섞인 묶음은 보관함과 보류에
+    // 각각 한 칸씩 쪼개져 두 군데에 나타난다.
+    if (members.length < 2) {
+      entries.add(SeriesEntry.single(anime));
+      continue;
+    }
     entries.add(SeriesEntry.grouped(group, members));
   }
   return entries;
@@ -82,18 +89,41 @@ List<Anime> groupSideAnime(AppData data, SeriesGroup group) => [
     if (data.animeList[id] != null) data.animeList[id]!,
 ];
 
-/// 그룹 전체의 진행률. 안에 든 작품들의 본편 회차를 모두 더해서 센다.
-/// 외전도 그룹에 들어 있으면 함께 센다. 상세의 작품별 진행률과 기준이 같다.
-({int watched, int total}) groupProgress(AppData data, SeriesGroup group) {
+/// 작품 묶음의 진행률. 본편 회차를 모두 더해서 센다. 외전도 함께 센다.
+/// 상세의 작품별 진행률과 기준이 같다.
+///
+/// 카드가 세는 편 수와 같은 목록으로 세야 한다. 카드는 걸러진 멤버만 세는데
+/// 진행률만 묶음 전체로 세면 '시리즈 2편'에 안 보이는 작품의 회차가 섞인다.
+({int watched, int total}) animeProgress(AppData data, List<Anime> items) {
   var watched = 0;
   var total = 0;
-  for (final id in group.allIds) {
-    final anime = data.animeList[id];
-    if (anime == null) continue;
+  for (final anime in items) {
     watched += watchedCount(data, anime);
     total += totalEpisodeCount(anime);
   }
   return (watched: watched, total: total);
+}
+
+/// 그룹 전체의 진행률. 시리즈 상세 머리글처럼 묶음 전체를 보는 곳에서 쓴다.
+({int watched, int total}) groupProgress(AppData data, SeriesGroup group) =>
+    animeProgress(data, [
+      for (final id in group.allIds)
+        if (data.animeList[id] != null) data.animeList[id]!,
+    ]);
+
+/// 묶음 전체의 방영 상태. 안에 방영 중인 작품이 있으면 '방영중', 없더라도
+/// 다음 기수를 기다리는 작품이 있으면 '다음 기수 예정', 전부 끝났으면 '완결'.
+///
+/// 묶음 카드가 '방영중' 아니면 빈칸만 쓰면, 같은 격자에서 단일 카드는
+/// '완결'·'다음 기수 예정'까지 적는데 묶음만 아무 말이 없어 달라 보인다.
+String groupStatusLabel(List<Anime> members, {DateTime? now}) {
+  final labels = {
+    for (final anime in members) animeStatusLabel(anime, now: now),
+  };
+  for (final rank in ['방영중', '다음 기수 예정', '완결']) {
+    if (labels.contains(rank)) return rank;
+  }
+  return '';
 }
 
 /// 제목이 비슷해서 같은 시리즈일 만한 작품들.
@@ -116,12 +146,18 @@ List<Anime> suggestSeriesMates(AppData data, Anime anime) {
 
 /// 제목에서 시리즈를 가르는 앞부분을 뽑는다.
 /// '페이트/제로' -> '페이트', '페이트/스테이 나이트 [무한의 검제]' -> '페이트'.
+///
+/// 두 글자짜리 앞부분은 버린다. 'Re:'는 제목 짓는 흔한 틀이라서,
+/// Re:제로와 Re:크리에이터즈처럼 아무 상관 없는 작품이 서로 추천됐다.
 String _seriesKey(String title) {
   final trimmed = title.trim();
   if (trimmed.isEmpty) return '';
   for (final mark in ['/', ':', '：']) {
     final at = trimmed.indexOf(mark);
-    if (at > 0) return trimmed.substring(0, at).trim().toLowerCase();
+    if (at > 0) {
+      final key = trimmed.substring(0, at).trim().toLowerCase();
+      return key.length >= 3 ? key : '';
+    }
   }
   return '';
 }

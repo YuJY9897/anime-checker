@@ -50,6 +50,15 @@ class SeriesGroup {
     sideIds: sideIds ?? this.sideIds,
   );
 
+  /// id만 바꾼 그룹. 저장본의 맵 키와 어긋난 id를 맞출 때만 쓴다.
+  SeriesGroup withId(String next) => SeriesGroup(
+    id: next,
+    title: title,
+    posterUrl: posterUrl,
+    mainIds: mainIds,
+    sideIds: sideIds,
+  );
+
   /// 작품을 뺀 그룹. 본편과 외전 어느 쪽에 있든 빠진다.
   SeriesGroup without(String animeId) => copyWith(
     mainIds: mainIds.where((id) => id != animeId).toList(),

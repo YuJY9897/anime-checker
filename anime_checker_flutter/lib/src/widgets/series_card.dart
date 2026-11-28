@@ -17,12 +17,17 @@ AnimePosterCard seriesCard(
   VoidCallback? onLongPress,
 }) {
   final group = entry.group!;
-  final progress = controller.groupProgress(group);
+  // 카드에 적는 숫자는 모두 지금 이 목록에 보이는 멤버만 센다. 묶음 전체로
+  // 세면 보류된 멤버가 빠진 보관함 카드가 '시리즈 2 / 본편 3편'처럼
+  // 배지와 어긋난다.
+  final progress = controller.animeProgress(entry.members);
   final ratio = progress.total == 0 ? null : progress.watched / progress.total;
-  final main = controller.groupMainAnime(group);
-  final side = controller.groupSideAnime(group);
-  // 묶음 안에 지금 방영 중인 작품이 있으면 그것을 묶음의 상태로 쓴다.
-  final airing = entry.members.any(controller.isOnAirThisWeek);
+  final main = entry.members
+      .where((anime) => group.mainIds.contains(anime.id))
+      .toList();
+  final side = entry.members
+      .where((anime) => group.sideIds.contains(anime.id))
+      .toList();
 
   return AnimePosterCard(
     title: group.title,
@@ -30,13 +35,15 @@ AnimePosterCard seriesCard(
     genres: entry.members.expand((anime) => anime.genres).toSet().toList(),
     showImage: controller.settings.showPosterImages,
     listMode: !controller.settings.showPosterImages,
-    statusLabel: airing ? '방영중' : '',
+    statusLabel: controller.groupStatusLabel(entry.members),
     badge: '시리즈 ${entry.members.length}',
     progress: ratio,
     metaLines: [
+      // 편 수만 적으면 검색에서 찾던 제목이 묶음 이름에 가려 안 보인다.
+      // 안에 든 작품 제목을 적어 어떤 묶음인지 바로 알게 한다.
       [
-        if (main.isNotEmpty) '본편 ${main.length}편',
-        if (side.isNotEmpty) '외전 ${side.length}편',
+        for (final anime in main) anime.title,
+        for (final anime in side) anime.title,
       ].join(' · '),
       if (progress.total > 0)
         '${progress.watched}/${progress.total}화'

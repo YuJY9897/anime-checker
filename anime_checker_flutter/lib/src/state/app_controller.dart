@@ -548,6 +548,12 @@ class AppController extends ChangeNotifier {
   ({int watched, int total}) groupProgress(SeriesGroup group) =>
       series.groupProgress(data, group);
 
+  ({int watched, int total}) animeProgress(List<Anime> items) =>
+      series.animeProgress(data, items);
+
+  String groupStatusLabel(List<Anime> members) =>
+      series.groupStatusLabel(members);
+
   List<Anime> suggestSeriesMates(Anime anime) =>
       series.suggestSeriesMates(data, anime);
 

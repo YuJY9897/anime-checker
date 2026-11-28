@@ -35,16 +35,14 @@ void main() {
   final juniorHigh = makeAnime('63510', '진격! 거인중학교', episodes: 2);
   final other = makeAnime('95479', '주술회전');
 
-  AppData dataWith({SeriesGroup? group, Map<String, bool> watched = const {}}) =>
-      AppData.empty().copyWith(
-        animeList: {
-          '1429': aot,
-          '63510': juniorHigh,
-          '95479': other,
-        },
-        watchedEpisodes: watched,
-        seriesGroups: group == null ? const {} : {group.id: group},
-      );
+  AppData dataWith({
+    SeriesGroup? group,
+    Map<String, bool> watched = const {},
+  }) => AppData.empty().copyWith(
+    animeList: {'1429': aot, '63510': juniorHigh, '95479': other},
+    watchedEpisodes: watched,
+    seriesGroups: group == null ? const {} : {group.id: group},
+  );
 
   final aotGroup = const SeriesGroup(
     id: 'g1',
@@ -92,11 +90,7 @@ void main() {
   test('그룹 진행률은 안에 든 작품들의 기록을 합친다', () {
     final data = dataWith(
       group: aotGroup,
-      watched: {
-        '1429:s1:e1': true,
-        '1429:s1:e2': true,
-        '63510:s1:e1': true,
-      },
+      watched: {'1429:s1:e1': true, '1429:s1:e2': true, '63510:s1:e1': true},
     );
 
     final progress = groupProgress(data, aotGroup);
@@ -170,10 +164,109 @@ void main() {
     final zero = makeAnime('45845', '페이트/제로');
     final ubw = makeAnime('61415', '페이트/스테이 나이트 [무한의 검제]');
     final data = AppData.empty().copyWith(
-      animeList: {'45845': zero, '61415': ubw, '1429': aot, '63510': juniorHigh},
+      animeList: {
+        '45845': zero,
+        '61415': ubw,
+        '1429': aot,
+        '63510': juniorHigh,
+      },
     );
 
     expect(suggestSeriesMates(data, zero).map((a) => a.id), ['61415']);
     expect(suggestSeriesMates(data, aot), isEmpty);
+  });
+
+  // 보류한 작품은 보관함 목록에서 걸러져 나간다. 그러면 묶음 멤버가 하나만
+  // 남는데, 그대로 묶음으로 두면 '시리즈 1' 카드가 되고 같은 묶음이
+  // 보관함과 보류 양쪽에 한 칸씩 생긴다.
+  test('걸러진 목록에 한 편만 남으면 묶지 않는다', () {
+    final data = dataWith(group: aotGroup);
+
+    final library = foldIntoSeries(data, [aot, other]);
+    expect(library.map((e) => e.isGroup), [false, false]);
+    expect(library.first.title, '진격의 거인');
+
+    final dropped = foldIntoSeries(data, [juniorHigh]);
+    expect(dropped.single.isGroup, isFalse);
+    expect(dropped.single.title, '진격! 거인중학교');
+
+    // 둘 다 있으면 그대로 한 칸으로 접는다.
+    final both = foldIntoSeries(data, [aot, juniorHigh, other]);
+    expect(both.length, 2);
+    expect(both.first.isGroup, isTrue);
+  });
+
+  // 묶음 카드가 '방영중'만 적고 나머지는 빈칸이면, 같은 격자의 단일 카드가
+  // '완결'·'다음 기수 예정'까지 적는 것과 어긋나 보인다.
+  test('묶음 상태는 안에서 가장 센 것을 쓴다', () {
+    final ended = makeAnime('2', '끝난 편');
+    // Ended는 그대로 완결이다.
+    expect(groupStatusLabel([ended, ended]), '완결');
+
+    // Returning Series인데 최근 회차가 있으면 방영중이다.
+    final now = DateTime(2026, 11, 28);
+    final live = Anime(
+      id: '3',
+      title: '방영중인 편',
+      originalTitle: '',
+      posterUrl: '',
+      genres: const [],
+      status: 'Returning Series',
+      weekday: '',
+      firstAirDate: '2026-10-03',
+      seasons: [
+        AnimeSeason(
+          number: 1,
+          name: '시즌 1',
+          subtitle: '',
+          posterUrl: '',
+          episodes: [Episode(number: 1, title: '1화', airDate: '2026-11-27')],
+        ),
+      ],
+      movies: const [],
+      dropped: false,
+    );
+    expect(groupStatusLabel([ended, live], now: now), '방영중');
+  });
+
+  // 손으로 고친 백업처럼 맵 키와 그룹 id가 어긋나면, 화면이 id로 찾을 때
+  // 그룹을 못 찾아 시리즈 상세가 '묶음을 찾을 수 없어요'가 된다.
+  test('저장본의 맵 키와 그룹 id가 어긋나면 키에 맞춘다', () {
+    final json = AppData.empty()
+        .copyWith(seriesGroups: {'g1': aotGroup})
+        .toJson();
+    final groups = json['seriesGroups'] as Map;
+    (groups['g1'] as Map)['id'] = '엉뚱한값';
+
+    final restored = AppData.fromJson(Map<String, dynamic>.from(json));
+
+    expect(restored.seriesGroups['g1']?.id, 'g1');
+    expect(restored.seriesGroups['g1']?.mainIds, ['1429']);
+  });
+
+  // 묶음 카드에 적는 진행률은 그 카드가 세는 멤버만 세야 한다. 묶음 전체로
+  // 세면 보류로 빠진 작품의 회차가 섞여 '시리즈 2편'과 숫자가 어긋난다.
+  test('멤버 목록만으로 진행률을 센다', () {
+    final data = dataWith(
+      group: aotGroup,
+      watched: {'1429:s1:e1': true, '1429:s1:e2': true, '63510:s1:e1': true},
+    );
+
+    // 묶음 전체: 본편 4화 + 외전 2화 중 3화 봤다.
+    expect(groupProgress(data, aotGroup), (watched: 3, total: 6));
+    // 외전이 걸러진 카드: 본편 4화 중 2화.
+    expect(animeProgress(data, [aot]), (watched: 2, total: 4));
+  });
+
+  // 'Re:'처럼 두 글자 앞부분은 제목 짓는 흔한 틀이라, 상관없는 작품끼리
+  // 서로 추천됐다.
+  test('두 글자 앞부분으로는 추천하지 않는다', () {
+    final rezero = makeAnime('31246', 'Re:제로부터 시작하는 이세계 생활');
+    final recreators = makeAnime('70881', 'Re:크리에이터즈');
+    final data = AppData.empty().copyWith(
+      animeList: {'31246': rezero, '70881': recreators},
+    );
+
+    expect(suggestSeriesMates(data, rezero), isEmpty);
   });
 }

@@ -29,6 +29,7 @@ class AnimePosterCard extends StatefulWidget {
     this.listMode = false,
     this.statusLabel = '',
     this.badge = '',
+    this.seriesTitle = '',
     this.progress,
     this.onLongPress,
   });
@@ -42,6 +43,7 @@ class AnimePosterCard extends StatefulWidget {
     bool showImage = true,
     bool listMode = false,
     String statusLabel = '',
+    String seriesTitle = '',
     double? progress,
     VoidCallback? onLongPress,
   }) {
@@ -55,6 +57,7 @@ class AnimePosterCard extends StatefulWidget {
       showImage: showImage,
       listMode: listMode,
       statusLabel: statusLabel,
+      seriesTitle: seriesTitle,
       progress: progress,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -74,6 +77,10 @@ class AnimePosterCard extends StatefulWidget {
 
   /// 표지 오른쪽 위에 다는 작은 꼬리표. 묶은 시리즈임을 한눈에 알리는 데 쓴다.
   final String badge;
+
+  /// 이 작품이 속한 묶음 이름. 메타줄이 아니라 제목 아래 따로 적는다.
+  /// 메타줄에 끼우면 두 줄 제한에 걸려 진행률이 밀려 사라진다.
+  final String seriesTitle;
 
   bool get _showStatusChip =>
       statusLabel.trim().isNotEmpty && !statusLabel.contains('확인 중');
@@ -135,12 +142,20 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
                           height: 1.2,
                         ),
                       ),
-                    if (compact && widget._showStatusChip)
+                    if (compact &&
+                        (widget._showStatusChip ||
+                            widget.badge.trim().isNotEmpty))
                       Padding(
-                        padding: EdgeInsets.only(top: compact ? 5 : 7),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: _statusChip(context, colors),
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (widget._showStatusChip)
+                              _statusChip(context, colors),
+                            if (widget.badge.trim().isNotEmpty)
+                              _badgeChip(context, colors),
+                          ],
                         ),
                       ),
                     if (compact && genres.isNotEmpty)
@@ -158,6 +173,11 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
                                 height: 1.22,
                               ),
                         ),
+                      ),
+                    if (widget.seriesTitle.trim().isNotEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(top: compact ? 4 : 5),
+                        child: _seriesLine(context, colors),
                       ),
                     for (final line
                         in widget.metaLines
@@ -312,6 +332,25 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
   }
 
   /// 묶은 시리즈임을 알리는 꼬리표. 상태 칩과 겹치지 않게 반대쪽에 둔다.
+  /// 묶음 소속 한 줄. 메타줄 두 줄 제한을 먹지 않게 따로 그린다.
+  Widget _seriesLine(BuildContext context, ColorScheme colors) => Row(
+    children: [
+      Icon(Icons.layers_outlined, size: 13, color: colors.secondary),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Text(
+          widget.seriesTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: colors.secondary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _badgeChip(BuildContext context, ColorScheme colors) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
@@ -429,12 +468,21 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
                         height: 1.2,
                       ),
                     ),
-                    if (widget._showStatusChip)
+                    // 배지는 표지 위에만 얹혀 있어서, 표지를 끈 기본 모드에서는
+                    // '시리즈 N'이 아예 보이지 않았다. 여기서도 같이 그린다.
+                    if (widget._showStatusChip ||
+                        widget.badge.trim().isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: _statusChip(context, colors),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (widget._showStatusChip)
+                              _statusChip(context, colors),
+                            if (widget.badge.trim().isNotEmpty)
+                              _badgeChip(context, colors),
+                          ],
                         ),
                       ),
                     if (genres.isNotEmpty)
@@ -450,6 +498,11 @@ class _AnimePosterCardState extends State<AnimePosterCard> {
                                 fontWeight: FontWeight.w800,
                               ),
                         ),
+                      ),
+                    if (widget.seriesTitle.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: _seriesLine(context, colors),
                       ),
                     for (final line in meta)
                       Padding(

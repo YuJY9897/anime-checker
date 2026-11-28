@@ -29,6 +29,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(appControllerProvider);
+    // 묶음은 한 칸이므로 세는 단위도 칸이어야 한다. 작품 수를 세면 머리글의
+    // 개수와 아래에 보이는 카드 수가 어긋난다.
+    final entries = controller.foldIntoSeries(controller.searchResults);
     return Scaffold(
       appBar: AppBar(title: const Text('검색')),
       body: ListView(
@@ -68,8 +71,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             SectionHeader(
               title: '검색 결과',
               meta: controller.apiConfigured
-                  ? '${controller.searchResults.length}개'
-                  : '${controller.searchResults.length}개 · 보관함 검색',
+                  ? '${entries.length}개'
+                  : '${entries.length}개 · 보관함 검색',
             ),
             if (controller.searchResults.isEmpty)
               EmptyState(
@@ -83,8 +86,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               TwoColumnAnimeGrid(
                 listMode: !controller.settings.showPosterImages,
                 // 이미 묶어 둔 시리즈는 검색 결과에서도 한 칸으로 접는다.
-                children: controller
-                    .foldIntoSeries(controller.searchResults)
+                children: entries
                     .map((entry) {
                       if (entry.isGroup) {
                         return seriesCard(context, controller, entry);
@@ -96,6 +98,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         anime: anime,
                         showImage: controller.settings.showPosterImages,
                         listMode: !controller.settings.showPosterImages,
+                        seriesTitle:
+                            controller.groupOf(anime.id)?.title ?? '',
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => DetailScreen.preview(anime: anime),
