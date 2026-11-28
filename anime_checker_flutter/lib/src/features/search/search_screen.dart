@@ -125,9 +125,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 ? null
                                 : () => controller.addAnime(anime),
                           ),
+                          // 보관함에 넣으면 찜에서 빠진다. 보관함 작품에
+                          // 찜을 눌러도 addWish가 막아 아무 일도 없으므로,
+                          // 눌리는 버튼으로 두지 않는다.
                           AnimeCardAction(
                             label: wished ? '찜해제' : '찜',
-                            onPressed: () => controller.toggleWish(anime),
+                            onPressed: inLibrary
+                                ? null
+                                : () => controller.toggleWish(anime),
                           ),
                         ],
                       );

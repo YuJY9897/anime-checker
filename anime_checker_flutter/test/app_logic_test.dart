@@ -285,6 +285,18 @@ void main() {
     expect(controller.isWished(anime.id), isFalse);
   });
 
+  // 찜과 보관함은 같이 못 든다. 화면들이 보관함 작품의 찜 버튼을 꺼 두는
+  // 근거가 이거다. 이 가드가 빠지면 눌리는데 아무 일도 없는 버튼이 된다.
+  test('보관함에 있는 작품은 찜에 들어가지 않는다', () async {
+    final controller = AppController(FakeRepository(), FakeApiClient());
+    final anime = sampleNewAnime().first;
+    await controller.addAnime(anime);
+
+    await controller.toggleWish(anime);
+
+    expect(controller.isWished(anime.id), isFalse);
+  });
+
   test('anime notes and dropped reasons are saved in app data', () async {
     final repo = FakeRepository()..saved = sampleAppData();
     final controller = AppController(repo, FakeApiClient());
