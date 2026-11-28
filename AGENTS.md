@@ -144,6 +144,8 @@ flutter test
 flutter build apk --debug --dart-define=ANIME_CHECKER_API_BASE=https://anime-checker-proxy.duffkaus29.workers.dev
 ```
 
+`flutter analyze`는 쓰지 않는다. 경로에 한글이 들어가 분석 서버 LSP 채널이 메시지를 잘라 읽고 크래시한다(`FormatException: Unexpected end of input`). `dart analyze`는 정상 동작한다.
+
 실기기 확인이 필요한 UI 변경은 ADB로 설치 후 직접 확인한다.
 
 ```powershell
