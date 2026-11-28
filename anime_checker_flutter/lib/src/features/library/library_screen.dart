@@ -171,6 +171,9 @@ class LibraryScreen extends ConsumerWidget {
                   anime: anime,
                   showImage: controller.settings.showPosterImages,
                   listMode: !controller.settings.showPosterImages,
+                  // 묶음 카드와 같은 말로 적는다. 묶음만 '완결'을 달고
+                  // 단일은 아무것도 없으면 같은 격자에서 따로 논다.
+                  statusLabel: controller.animeStatusLabel(anime),
                   progress: controller.progressRatio(anime),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
