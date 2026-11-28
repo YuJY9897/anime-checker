@@ -17,6 +17,45 @@ void main() {
     expect(restored.animeNotes['100'], '메모');
   });
 
+  // 묶음은 보여주는 방식일 뿐이지만, 백업에 안 실리면 복원했을 때 묶음이
+  // 통째로 사라진다. 기록은 남아도 정리해 둔 것이 날아간다.
+  test('시리즈 묶음도 백업에 실려 복원된다', () {
+    final source = AppData.empty().copyWith(
+      watchedEpisodes: {'1429:s1:e1': true},
+      seriesGroups: {
+        'g1': const SeriesGroup(
+          id: 'g1',
+          title: '진격의 거인 시리즈',
+          mainIds: ['1429'],
+          sideIds: ['63510'],
+        ),
+      },
+    );
+
+    final restored = repo.parseBackup(source.toPrettyJson());
+    final group = restored.seriesGroups['g1'];
+
+    expect(group, isNotNull);
+    expect(group!.title, '진격의 거인 시리즈');
+    expect(group.mainIds, ['1429']);
+    expect(group.sideIds, ['63510']);
+    // 묶음이 실려도 시청 기록 좌표는 그대로여야 한다.
+    expect(restored.watchedEpisodes['1429:s1:e1'], isTrue);
+  });
+
+  // 1.0.13까지의 백업에는 seriesGroups 키가 없다. 그 파일도 열려야 한다.
+  test('묶음 키가 없던 옛 백업도 열린다', () {
+    final old = AppData.empty().copyWith(
+      watchedEpisodes: {'1429:s1:e1': true},
+    );
+    final json = old.toPrettyJson().replaceAll('"seriesGroups": {},', '');
+
+    final restored = repo.parseBackup(json);
+
+    expect(restored.seriesGroups, isEmpty);
+    expect(restored.watchedEpisodes['1429:s1:e1'], isTrue);
+  });
+
   test('JSON이 아니면 형식 오류를 알린다', () {
     expect(() => repo.parseBackup('그냥 텍스트'), throwsFormatException);
   });
