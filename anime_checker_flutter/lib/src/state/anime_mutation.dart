@@ -28,6 +28,13 @@ AppData withAnimeRemoved(AppData data, String animeId) {
     ..removeWhere((key, value) => key.startsWith('$animeId:'));
   final syncedAt = Map<String, String>.from(data.animeSyncedAt)
     ..remove(animeId);
+  // 시리즈 묶음에서도 뺀다. 안 빼면 지워진 작품의 id가 그룹에 남아
+  // '본편 2편'이라고 적혀 있는데 하나만 보이는 상태가 된다.
+  // 그렇게 멤버가 하나만 남은 묶음은 묶음이 아니므로 그룹 자체를 지운다.
+  final groups = {
+    for (final entry in data.seriesGroups.entries)
+      entry.key: entry.value.without(animeId),
+  }..removeWhere((key, group) => group.allIds.length < 2);
   return data.copyWith(
     animeList: list,
     dropped: dropped,
@@ -35,6 +42,7 @@ AppData withAnimeRemoved(AppData data, String animeId) {
     droppedReasons: reasons,
     watchedEpisodes: watched,
     animeSyncedAt: syncedAt,
+    seriesGroups: groups,
   );
 }
 

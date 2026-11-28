@@ -1,4 +1,5 @@
 import 'package:anime_checker_flutter/src/data/models/models.dart';
+import 'package:anime_checker_flutter/src/state/anime_mutation.dart';
 import 'package:anime_checker_flutter/src/state/series_query.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -131,6 +132,36 @@ void main() {
     final entries = foldIntoSeries(data, [aot, juniorHigh, other]);
 
     expect(entries.length, 3);
+  });
+
+  // 작품을 지웠는데 그룹에 id가 남으면 '본편 2편'이라고 적혀 있는데 하나만
+  // 보이는 상태가 된다. 멤버가 하나만 남은 묶음은 묶음이 아니다.
+  test('작품을 지우면 묶음에서도 빠지고, 하나만 남으면 묶음이 사라진다', () {
+    final data = dataWith(group: aotGroup);
+    final next = withAnimeRemoved(data, '63510');
+
+    expect(next.animeList.containsKey('63510'), isFalse);
+    expect(next.seriesGroups, isEmpty, reason: '하나만 남은 묶음은 사라진다');
+  });
+
+  test('셋 중 하나를 지워도 나머지 묶음은 남는다', () {
+    final three = const SeriesGroup(
+      id: 'g2',
+      title: '페이트 시리즈',
+      mainIds: ['45845', '37858', '61415'],
+    );
+    final data = AppData.empty().copyWith(
+      animeList: {
+        '45845': makeAnime('45845', '페이트/제로'),
+        '37858': makeAnime('37858', '페이트/스테이 나이트'),
+        '61415': makeAnime('61415', '페이트/무한의 검제'),
+      },
+      seriesGroups: {'g2': three},
+    );
+
+    final next = withAnimeRemoved(data, '37858');
+
+    expect(next.seriesGroups['g2']?.mainIds, ['45845', '61415']);
   });
 
   // 페이트는 제목 앞부분이 같아 추천이 되지만, 진격! 거인중학교는 제목이
