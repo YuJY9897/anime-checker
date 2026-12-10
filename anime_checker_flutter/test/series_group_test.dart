@@ -269,4 +269,158 @@ void main() {
 
     expect(suggestSeriesMates(data, rezero), isEmpty);
   });
+
+  // 검색은 보관함에 없는 작품도 같이 나오는 자리라, 묶음에 든 두 편만 접으면
+  // 같은 시리즈가 묶음 칸 옆에 또 나온다.
+  group('검색 결과 접기', () {
+    final ubw = makeAnime('61415', '페이트/스테이 나이트 [무한의 검제]');
+    final zero = makeAnime('45845', '페이트 / 제로');
+    final apocrypha = makeAnime('72304', '페이트/아포크리파');
+    final carnival = makeAnime('132848', '페이트 그랜드 카니발');
+    final jujutsu = makeAnime('95479', '주술회전');
+
+    test('보관함에 없는 같은 시리즈까지 한 칸으로 모은다', () {
+      final entries = foldSearchResults(AppData.empty(), [
+        ubw,
+        apocrypha,
+        zero,
+        jujutsu,
+      ]);
+
+      expect(entries.length, 2);
+      expect(entries.first.isGroup, isTrue);
+      expect(entries.first.title, '페이트 시리즈');
+      expect(entries.first.members.map((anime) => anime.id), [
+        '61415',
+        '72304',
+        '45845',
+      ]);
+      expect(entries.last.isGroup, isFalse);
+    });
+
+    test('묶어 둔 시리즈는 사용자가 붙인 이름을 쓴다', () {
+      final data = AppData.empty().copyWith(
+        animeList: {'61415': ubw, '45845': zero},
+        seriesGroups: {
+          'g1': const SeriesGroup(
+            id: 'g1',
+            title: '페이트',
+            posterUrl: '',
+            mainIds: ['61415', '45845'],
+            sideIds: [],
+          ),
+        },
+      );
+
+      expect(
+        foldSearchResults(data, [ubw, zero, apocrypha]).first.title,
+        '페이트',
+      );
+    });
+
+    test('구분자가 없는 제목도 앞부분이 같으면 들어간다', () {
+      final entries = foldSearchResults(AppData.empty(), [ubw, carnival]);
+
+      expect(entries.length, 1);
+      expect(entries.first.members.length, 2);
+    });
+
+    test('앞부분이 같은 작품이 하나뿐이면 묶지 않는다', () {
+      final entries = foldSearchResults(AppData.empty(), [ubw, jujutsu]);
+
+      expect(entries.every((entry) => !entry.isGroup), isTrue);
+    });
+
+    // 사람이 직접 묶은 것은 제목으로 짐작한 것보다 세다.
+    test('앞부분이 달라도 묶어 둔 시리즈면 한 칸에 들어간다', () {
+      final grandOrder = makeAnime('90677', 'Fate/Grand Order -절대마수전선-');
+      final data = AppData.empty().copyWith(
+        seriesGroups: {
+          'g1': const SeriesGroup(
+            id: 'g1',
+            title: '페이트',
+            posterUrl: '',
+            mainIds: ['45845', '90677'],
+            sideIds: [],
+          ),
+        },
+      );
+
+      // 묶음이 '페이트…'와 'Fate…' 두 앞부분을 가지면 둘 다 이 칸으로 와야
+      // 한다. 하나만 가져가면 같은 이름의 칸이 둘로 갈린다.
+      final kaleid = makeAnime('71244', 'Fate/kaleid liner 프리즈마☆이리야');
+      final entries = foldSearchResults(data, [
+        grandOrder,
+        zero,
+        apocrypha,
+        kaleid,
+      ]);
+
+      expect(entries.length, 1);
+      expect(entries.first.title, '페이트');
+      expect(entries.first.members.map((anime) => anime.id), [
+        '90677',
+        '45845',
+        '72304',
+        '71244',
+      ]);
+    });
+
+    test('따로 만든 두 묶음은 앞부분이 같아도 안 합쳐진다', () {
+      final data = AppData.empty().copyWith(
+        seriesGroups: {
+          'g1': const SeriesGroup(
+            id: 'g1',
+            title: '페이트 본가',
+            posterUrl: '',
+            mainIds: ['45845'],
+            sideIds: ['72304'],
+          ),
+          'g2': const SeriesGroup(
+            id: 'g2',
+            title: '페이트 외전',
+            posterUrl: '',
+            mainIds: ['61415'],
+            sideIds: ['229858'],
+          ),
+        },
+      );
+      final fake = makeAnime('229858', '페이트/스트레인지 페이크');
+
+      final entries = foldSearchResults(data, [zero, apocrypha, ubw, fake]);
+
+      expect(entries.map((entry) => entry.title), ['페이트 본가', '페이트 외전']);
+    });
+
+    // '진격의 거인'과 '진격의 거인: 더 파이널'처럼 원작 제목은 앞부분과 길이가
+    // 같아 뒤에 공백이 없다.
+    test('앞부분과 제목이 똑같은 작품도 들어간다', () {
+      final aot2 = makeAnime('1429', '진격의 거인');
+      final fin = makeAnime('90000', '진격의 거인: 더 파이널');
+
+      expect(foldSearchResults(AppData.empty(), [fin, aot2]).length, 1);
+    });
+
+    // ':'이 '/'보다 앞에 있으면 부제까지 앞부분에 들어갔다.
+    test('구분자는 제목에서 가장 앞에 오는 것을 쓴다', () {
+      final side = makeAnime('1', '극장판 에버가든: 외전/추억');
+      final main = makeAnime('2', '극장판 에버가든');
+
+      expect(foldSearchResults(AppData.empty(), [side, main]).length, 1);
+    });
+
+    // '나의 행복한 결혼'과 '나의 히어로 아카데미아'가 붙으면 안 된다.
+    test('구분자 없는 제목끼리는 서로 묶지 않는다', () {
+      final mine = makeAnime('1', '나의 행복한 결혼');
+      final hero = makeAnime('2', '나의 히어로 아카데미아');
+
+      expect(
+        foldSearchResults(AppData.empty(), [
+          mine,
+          hero,
+        ]).every((entry) => !entry.isGroup),
+        isTrue,
+      );
+    });
+  });
 }

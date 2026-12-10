@@ -6,21 +6,35 @@ import 'anime_query.dart';
 /// 목록 화면에 놓는 한 칸. 묶이지 않은 작품은 anime만, 묶인 작품은 group만
 /// 채워진다. 둘 다 비는 일은 없다.
 class SeriesEntry {
-  const SeriesEntry.single(Anime this.anime) : group = null, members = const [];
+  const SeriesEntry.single(Anime this.anime)
+    : group = null,
+      guessedTitle = null,
+      members = const [];
   const SeriesEntry.grouped(SeriesGroup this.group, this.members)
-    : anime = null;
+    : anime = null,
+      guessedTitle = null;
+
+  /// 검색에서 제목만 보고 같은 시리즈로 짐작한 칸. 저장된 묶음이 아니라서
+  /// 보관함에 없는 작품도 들어 있다.
+  const SeriesEntry.guessed(String this.guessedTitle, this.members)
+    : anime = null,
+      group = null;
 
   final Anime? anime;
   final SeriesGroup? group;
 
+  /// 짐작한 묶음의 이름. 저장된 묶음이면 null.
+  final String? guessedTitle;
+
   /// 그룹일 때 그 안에 실제로 들어 있는 작품들. 본편이 앞, 외전이 뒤.
   final List<Anime> members;
 
-  bool get isGroup => group != null;
+  bool get isGroup => group != null || guessedTitle != null;
 
-  String get id => group?.id ?? anime!.id;
+  String get id =>
+      group?.id ?? (guessedTitle == null ? anime!.id : 'series:$guessedTitle');
 
-  String get title => group?.title ?? anime!.title;
+  String get title => group?.title ?? guessedTitle ?? anime!.title;
 
   /// 그룹 표지를 따로 정하지 않았으면 안에서 표지가 있는 첫 작품을 쓴다.
   String get posterUrl {
@@ -73,6 +87,96 @@ List<SeriesEntry> foldIntoSeries(AppData data, List<Anime> items) {
       continue;
     }
     entries.add(SeriesEntry.grouped(group, members));
+  }
+  return entries;
+}
+
+/// 검색 결과를 시리즈 단위로 접는다.
+///
+/// 보관함 묶음은 보관함에 넣은 작품만 담아서, 묶어 둔 시리즈를 다시 검색하면
+/// 묶음 칸 옆에 같은 시리즈의 다른 작품이 하나씩 또 나왔다. 검색은 '이 시리즈에
+/// 뭐가 있나'를 보는 자리라 제목이 같은 계열이면 보관함에 없는 작품까지
+/// 한 칸에 모은다. 칸을 누르면 안에 든 작품을 각각 추가할 수 있다.
+List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
+  final keyOf = <String, String>{};
+  final labelOf = <String, String>{};
+  for (final anime in items) {
+    final prefix = _seriesPrefix(anime.title);
+    if (prefix.isEmpty) continue;
+    final key = prefix.toLowerCase();
+    keyOf[anime.id] = key;
+    labelOf.putIfAbsent(key, () => prefix);
+  }
+  // '페이트 그랜드 카니발'이나 '진격의 거인'처럼 구분자가 없는 제목은, 같은
+  // 결과 안에 이미 있는 앞부분과 같거나 그 앞부분 + 공백으로 시작할 때만
+  // 넣는다. 아무 제목이나 첫 낱말로 묶으면 '나의 행복한 결혼'과
+  // '나의 히어로 아카데미아'가 한 칸이 된다.
+  // 겹치는 앞부분이 여럿이면 긴 쪽이 더 좁게 가리키므로 긴 쪽을 쓴다.
+  final keys = labelOf.keys.toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final anime in items) {
+    if (keyOf.containsKey(anime.id)) continue;
+    final title = anime.title.trim().toLowerCase();
+    for (final key in keys) {
+      if (title == key || title.startsWith('$key ')) {
+        keyOf[anime.id] = key;
+        break;
+      }
+    }
+  }
+  // 사용자가 직접 묶은 시리즈는 제목이 달라도 한 칸에 둔다. 제목으로 짐작한
+  // 것보다 사람이 묶은 것이 세다. 이게 없으면 'Fate/Grand Order'처럼 앞부분이
+  // 다른 멤버가 묶음 칸 옆에 또 나오고, 그 칸에도 같은 묶음 이름이 붙는다.
+  final owner = <String, String>{};
+  final grouped = <String, String>{};
+  for (final anime in items) {
+    final group = groupOf(data, anime.id);
+    if (group == null) continue;
+    grouped[anime.id] = 'group:${group.id}';
+    final key = keyOf[anime.id];
+    // 한 묶음이 '페이트…'와 'Fate…'처럼 앞부분을 둘 이상 가질 수 있다.
+    // 그 앞부분들을 모두 이 묶음이 가져가야 칸이 둘로 갈리지 않는다.
+    // 따로 만든 두 묶음이 앞부분이 같으면 먼저 나온 쪽이 갖는다. 나중 묶음은
+    // 자기 칸에 그대로 남아, 나눠 놓은 뜻이 사라지지 않는다.
+    if (key != null) owner.putIfAbsent(key, () => group.id);
+  }
+  for (final anime in items) {
+    final mine = grouped[anime.id];
+    if (mine != null) {
+      keyOf[anime.id] = mine;
+      continue;
+    }
+    final key = keyOf[anime.id];
+    final holder = key == null ? null : owner[key];
+    if (holder != null) keyOf[anime.id] = 'group:$holder';
+  }
+  final members = <String, List<Anime>>{};
+  for (final anime in items) {
+    final key = keyOf[anime.id];
+    if (key == null) continue;
+    members.putIfAbsent(key, () => []).add(anime);
+  }
+  final entries = <SeriesEntry>[];
+  final seen = <String>{};
+  for (final anime in items) {
+    final key = keyOf[anime.id];
+    final mates = key == null ? null : members[key];
+    if (mates == null || mates.length < 2) {
+      entries.add(SeriesEntry.single(anime));
+      continue;
+    }
+    if (!seen.add(key!)) continue;
+    // 이미 묶어 둔 시리즈면 사용자가 붙인 이름을 그대로 쓴다.
+    final prefix = labelOf[key];
+    var label = prefix == null ? mates.first.title : '$prefix 시리즈';
+    for (final mate in mates) {
+      final saved = groupOf(data, mate.id);
+      if (saved != null) {
+        label = saved.title;
+        break;
+      }
+    }
+    entries.add(SeriesEntry.guessed(label, mates));
   }
   return entries;
 }
@@ -149,15 +253,20 @@ List<Anime> suggestSeriesMates(AppData data, Anime anime) {
 ///
 /// 두 글자짜리 앞부분은 버린다. 'Re:'는 제목 짓는 흔한 틀이라서,
 /// Re:제로와 Re:크리에이터즈처럼 아무 상관 없는 작품이 서로 추천됐다.
-String _seriesKey(String title) {
+String _seriesKey(String title) => _seriesPrefix(title).toLowerCase();
+
+/// 제목에 적힌 그대로의 앞부분. 묶음 이름에 쓰려고 대소문자를 남긴다.
+String _seriesPrefix(String title) {
   final trimmed = title.trim();
   if (trimmed.isEmpty) return '';
-  for (final mark in ['/', ':', '：']) {
-    final at = trimmed.indexOf(mark);
-    if (at > 0) {
-      final key = trimmed.substring(0, at).trim().toLowerCase();
-      return key.length >= 3 ? key : '';
-    }
+  // 목록 순서대로 찾으면 ':'이 '/'보다 앞에 있는 제목에서 부제까지 앞부분에
+  // 들어간다. 제목에서 가장 앞에 오는 구분자를 쓴다.
+  var at = -1;
+  for (final mark in ['/', '／', ':', '：']) {
+    final found = trimmed.indexOf(mark);
+    if (found > 0 && (at < 0 || found < at)) at = found;
   }
-  return '';
+  if (at < 0) return '';
+  final prefix = trimmed.substring(0, at).trim();
+  return prefix.length >= 3 ? prefix : '';
 }

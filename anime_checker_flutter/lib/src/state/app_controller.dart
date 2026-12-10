@@ -537,6 +537,9 @@ class AppController extends ChangeNotifier {
   List<series.SeriesEntry> foldIntoSeries(List<Anime> items) =>
       series.foldIntoSeries(data, items);
 
+  List<series.SeriesEntry> foldSearchResults(List<Anime> items) =>
+      series.foldSearchResults(data, items);
+
   SeriesGroup? groupOf(String animeId) => series.groupOf(data, animeId);
 
   List<Anime> groupMainAnime(SeriesGroup group) =>

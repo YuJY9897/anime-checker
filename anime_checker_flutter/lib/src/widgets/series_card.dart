@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/models/models.dart';
 import '../features/series/series_detail_screen.dart';
 import '../state/app_controller.dart';
 import '../state/series_query.dart';
@@ -15,22 +16,41 @@ AnimePosterCard seriesCard(
   SeriesEntry entry, {
   List<AnimeCardAction> actions = const [],
   VoidCallback? onLongPress,
+  VoidCallback? onTap,
 }) {
-  final group = entry.group!;
+  // 검색에서 제목만 보고 짐작한 묶음은 저장된 그룹이 없다. 본편·외전 구분도
+  // 없으므로 들어 있는 순서 그대로 적는다.
+  final group = entry.group;
+  assert(
+    group != null || onTap != null,
+    '짐작한 묶음은 저장된 그룹이 없으므로 누를 곳을 직접 정해야 한다',
+  );
   // 카드에 적는 숫자는 모두 지금 이 목록에 보이는 멤버만 센다. 묶음 전체로
   // 세면 보류된 멤버가 빠진 보관함 카드가 '시리즈 2 / 본편 3편'처럼
   // 배지와 어긋난다.
-  final progress = controller.animeProgress(entry.members);
-  final ratio = progress.total == 0 ? null : progress.watched / progress.total;
-  final main = entry.members
-      .where((anime) => group.mainIds.contains(anime.id))
+  // 검색 묶음에는 보관함에 없는 작품이 섞인다. 그런 작품은 회차 정보가 없어
+  // 분모에 안 잡히므로, 그대로 세면 한 편만 다 본 '시리즈 7' 칸이 100%가 된다.
+  // 멤버가 전부 보관함에 있을 때만 진행률을 적는다.
+  final tracked = entry.members
+      .where((anime) => controller.isInLibrary(anime.id))
       .toList();
-  final side = entry.members
-      .where((anime) => group.sideIds.contains(anime.id))
-      .toList();
+  final progress = controller.animeProgress(tracked);
+  final ratio = progress.total == 0 || tracked.length != entry.members.length
+      ? null
+      : progress.watched / progress.total;
+  final main = group == null
+      ? entry.members
+      : entry.members
+            .where((anime) => group.mainIds.contains(anime.id))
+            .toList();
+  final side = group == null
+      ? const <Anime>[]
+      : entry.members
+            .where((anime) => group.sideIds.contains(anime.id))
+            .toList();
 
   return AnimePosterCard(
-    title: group.title,
+    title: entry.title,
     posterUrl: entry.posterUrl,
     genres: entry.members.expand((anime) => anime.genres).toSet().toList(),
     showImage: controller.settings.showPosterImages,
@@ -45,14 +65,18 @@ AnimePosterCard seriesCard(
         for (final anime in main) anime.title,
         for (final anime in side) anime.title,
       ].join(' · '),
-      if (progress.total > 0)
+      if (ratio != null)
         '${progress.watched}/${progress.total}화'
-            ' · ${((ratio ?? 0) * 100).round()}%',
+            ' · ${(ratio * 100).round()}%',
     ],
     actions: actions,
     onLongPress: onLongPress,
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SeriesDetailScreen(groupId: group.id)),
-    ),
+    onTap:
+        onTap ??
+        () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SeriesDetailScreen(groupId: group!.id),
+          ),
+        ),
   );
 }

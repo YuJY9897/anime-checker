@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/models.dart';
 import '../../state/app_controller.dart';
+import '../../state/series_query.dart';
 import '../../core/format/date_text.dart';
 import '../../widgets/anime_card.dart';
 import '../../widgets/series_card.dart';
@@ -31,7 +33,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final controller = ref.watch(appControllerProvider);
     // 묶음은 한 칸이므로 세는 단위도 칸이어야 한다. 작품 수를 세면 머리글의
     // 개수와 아래에 보이는 카드 수가 어긋난다.
-    final entries = controller.foldIntoSeries(controller.searchResults);
+    final entries = controller.foldSearchResults(controller.searchResults);
     return Scaffold(
       appBar: AppBar(title: const Text('검색')),
       body: ListView(
@@ -87,56 +89,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 listMode: !controller.settings.showPosterImages,
                 // 이미 묶어 둔 시리즈는 검색 결과에서도 한 칸으로 접는다.
                 children: entries
-                    .map((entry) {
-                      if (entry.isGroup) {
-                        return seriesCard(context, controller, entry);
-                      }
-                      final anime = entry.anime!;
-                      final inLibrary = controller.isInLibrary(anime.id);
-                      final wished = controller.isWished(anime.id);
-                      return AnimePosterCard.fromAnime(
-                        anime: anime,
-                        showImage: controller.settings.showPosterImages,
-                        listMode: !controller.settings.showPosterImages,
-                        seriesTitle:
-                            controller.groupOf(anime.id)?.title ?? '',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => DetailScreen.preview(anime: anime),
-                          ),
-                        ),
-                        statusLabel: animeAiringStatusLabel(
-                          anime.firstAirDate,
-                          status: anime.status,
-                        ),
-                        metaLines: [
-                          ...animeBroadcastMetaLines(
-                            anime.firstAirDate,
-                            status: anime.status,
-                            isMovie: anime.isMovie,
-                            withStatus: false,
-                          ),
-                        ],
-                        actions: [
-                          AnimeCardAction(
-                            label: inLibrary ? '추가됨' : '추가',
-                            filled: !inLibrary,
-                            onPressed: inLibrary
-                                ? null
-                                : () => controller.addAnime(anime),
-                          ),
-                          // 보관함에 넣으면 찜에서 빠진다. 보관함 작품에
-                          // 찜을 눌러도 addWish가 막아 아무 일도 없으므로,
-                          // 눌리는 버튼으로 두지 않는다.
-                          AnimeCardAction(
-                            label: wished ? '찜해제' : '찜',
-                            onPressed: inLibrary
-                                ? null
-                                : () => controller.toggleWish(anime),
-                          ),
-                        ],
-                      );
-                    })
+                    .map(
+                      (entry) => entry.isGroup
+                          ? seriesCard(
+                              context,
+                              controller,
+                              entry,
+                              onTap: () => _showMembers(context, entry),
+                              // 묶음 칸만 버튼이 없으면 옆 카드와 높이가 맞춰져
+                              // 아래가 비고, 눌러서 펼친다는 것도 알 수 없다.
+                              actions: [
+                                AnimeCardAction(
+                                  label: '펼쳐 보기',
+                                  filled: true,
+                                  onPressed: () => _showMembers(context, entry),
+                                ),
+                              ],
+                            )
+                          : searchResultCard(context, controller, entry.anime!),
+                    )
                     .toList(),
               ),
           ],
@@ -145,8 +116,115 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  /// 묶음 칸을 누르면 안에 든 작품을 펼쳐 준다. 한 칸으로 접으면 보관함에
+  /// 없는 작품의 추가·찜 버튼이 가려지므로, 여기서 작품마다 누르게 한다.
+  void _showMembers(BuildContext context, SeriesEntry entry) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      // 높이를 안 막으면 7편짜리 묶음이 화면을 끝까지 덮어 전체 화면 전환처럼
+      // 보이고, 드래그 핸들이 상태바와 겹친다.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+      ),
+      builder: (_) => Consumer(
+        builder: (context, ref, _) {
+          final controller = ref.watch(appControllerProvider);
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Text(
+                        '${entry.members.length}편',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      for (final anime in entry.members)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: searchResultCard(
+                            context,
+                            controller,
+                            anime,
+                            listMode: true,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _submit() {
     setState(() => _searched = true);
     ref.read(appControllerProvider).search(textController.text);
   }
+}
+
+/// 검색 결과 한 칸. 격자와 묶음 시트가 같은 카드를 쓴다.
+AnimePosterCard searchResultCard(
+  BuildContext context,
+  AppController controller,
+  Anime anime, {
+  bool? listMode,
+}) {
+  final inLibrary = controller.isInLibrary(anime.id);
+  final wished = controller.isWished(anime.id);
+  return AnimePosterCard.fromAnime(
+    anime: anime,
+    showImage: controller.settings.showPosterImages,
+    listMode: listMode ?? !controller.settings.showPosterImages,
+    seriesTitle: controller.groupOf(anime.id)?.title ?? '',
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => DetailScreen.preview(anime: anime)),
+    ),
+    statusLabel: animeAiringStatusLabel(
+      anime.firstAirDate,
+      status: anime.status,
+    ),
+    metaLines: [
+      ...animeBroadcastMetaLines(
+        anime.firstAirDate,
+        status: anime.status,
+        isMovie: anime.isMovie,
+        withStatus: false,
+      ),
+    ],
+    actions: [
+      AnimeCardAction(
+        label: inLibrary ? '추가됨' : '추가',
+        filled: !inLibrary,
+        onPressed: inLibrary ? null : () => controller.addAnime(anime),
+      ),
+      // 보관함에 넣으면 찜에서 빠진다. 보관함 작품에 찜을 눌러도 addWish가
+      // 막아 아무 일도 없으므로, 눌리는 버튼으로 두지 않는다.
+      AnimeCardAction(
+        label: wished ? '찜해제' : '찜',
+        onPressed: inLibrary ? null : () => controller.toggleWish(anime),
+      ),
+    ],
+  );
 }
