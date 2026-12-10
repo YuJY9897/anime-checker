@@ -42,6 +42,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Play 배포본은 구글 앱 서명 키로, 로컬 빌드는 업로드 키로 서명된다.
+            // 이름이 같으면 덮어쓸 수 없어 지워야 하고, 그러면 기록이 날아간다.
+            // 테스트판만 이름을 나눠 정식판 옆에 같이 깔리게 둔다.
+            applicationIdSuffix = ".debug"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
