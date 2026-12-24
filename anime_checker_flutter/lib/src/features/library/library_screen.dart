@@ -105,23 +105,33 @@ class LibraryScreen extends ConsumerWidget {
     // 묶음은 한 칸이므로 세는 단위도, 정렬하는 단위도 칸이어야 한다.
     // 작품으로 정렬하고 나서 접으면 묶음이 첫 멤버 자리에 끼어, 진행률
     // 50%인 묶음이 95% 카드 위에 오고 가나다순도 어긋난다.
-    final entries = _sortedEntries(controller.foldIntoSeries(items), controller);
+    final entries = _sortedEntries(
+      controller.foldIntoSeries(items),
+      controller,
+    );
     return ScrollTopArea(
       builder: (scrollController) => ListView(
         controller: scrollController,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
+            // 글자를 키우면 둘이 한 줄에 안 들어간다. Row면 정렬 칸이
+            // 잘리므로, 못 들어갈 때 아래로 쌓이게 둔다.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: Text(
-                    '총 ${entries.length}개',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
+                Text(
+                  '총 ${entries.length}개',
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
                 SizedBox(
-                  width: 172,
+                  // 172를 못으로 박아 두면 키운 글자가 칸을 넘는다.
+                  // 배율만큼 넓히되 끝없이 넓어지지는 않게 막는다.
+                  width:
+                      172 *
+                      MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4),
                   child: DropdownButtonFormField<String>(
                     initialValue: sort.key,
                     decoration: const InputDecoration(

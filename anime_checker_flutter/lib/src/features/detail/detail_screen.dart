@@ -169,38 +169,45 @@ class DetailScreen extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     final hasPoster = anime.posterUrl.trim().isNotEmpty;
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
-    return SizedBox(
-      height: topInset + 212,
+    return ConstrainedBox(
+      // 높이를 못으로 박으면 글자 크기를 키운 기기에서 아래가 잘린다.
+      // 212는 바닥값으로만 두고, 글자가 커지면 머리말이 따라 늘어난다.
+      constraints: BoxConstraints(minHeight: topInset + 212),
       // BackdropFilter는 제 경계를 안 지키고 밖까지 번진다. 잘라내지 않으면
       // 머리말 아래 버튼 줄까지 표지 얼룩이 따라 내려온다.
       child: ClipRect(
         child: Stack(
-          fit: StackFit.expand,
           children: [
             if (hasPoster)
-              Image.network(
-                anime.posterUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const SizedBox.shrink(),
+              Positioned.fill(
+                child: Image.network(
+                  anime.posterUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const SizedBox.shrink(),
+                ),
               ),
             if (hasPoster)
-              BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: const ColoredBox(color: Color(0x66000000)),
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: const ColoredBox(color: Color(0x66000000)),
+                ),
               ),
             // 아래쪽은 본문 바탕색으로 녹여야 머리말과 목록이 이어져 보인다.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    colors.surface.withValues(alpha: 0.45),
-                    colors.surface.withValues(alpha: 0.82),
-                    colors.surface,
-                  ],
-                  stops: const [0, 0.62, 1],
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      colors.surface.withValues(alpha: 0.45),
+                      colors.surface.withValues(alpha: 0.82),
+                      colors.surface,
+                    ],
+                    stops: const [0, 0.62, 1],
+                  ),
                 ),
               ),
             ),
