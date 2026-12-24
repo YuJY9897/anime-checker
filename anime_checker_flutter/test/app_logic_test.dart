@@ -33,13 +33,24 @@ class BrokenLoadRepository extends LocalRepository {
   int saveCount = 0;
 
   @override
-  Future<AppData> load() async =>
-      throw const FormatException('저장 파일이 깨졌습니다.');
+  Future<AppData> load() async => throw const FormatException('저장 파일이 깨졌습니다.');
 
   @override
   Future<void> save(AppData data) async {
     saveCount += 1;
   }
+}
+
+/// 저장만 실패하는 상황을 흉내 낸다. 디스크가 가득 찼을 때처럼.
+class BrokenSaveRepository extends LocalRepository {
+  AppData saved = AppData.empty();
+
+  @override
+  Future<AppData> load() async => saved;
+
+  @override
+  Future<void> save(AppData data) async =>
+      throw const FileSystemException('저장할 공간이 없습니다.');
 }
 
 class FakeApiClient extends AnimeApiClient {
@@ -296,6 +307,20 @@ void main() {
     expect(controller.isWished(anime.id), isFalse);
   });
 
+  // 저장이 실패했는데 메모리만 새 값으로 두면, 화면에는 추가된 것처럼
+  // 보이고 파일에는 안 들어간 상태가 남는다. 그 값은 다음 저장이 성공할 때
+  // 사용자가 보지 못한 채 함께 파일로 들어간다.
+  test('저장이 실패하면 메모리 상태도 되돌린다', () async {
+    final controller = AppController(BrokenSaveRepository(), FakeApiClient());
+    final anime = sampleNewAnime().first;
+
+    await expectLater(
+      controller.addAnime(anime),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(controller.allAnime, isEmpty, reason: '저장 못 한 작품이 화면에 남으면 안 된다');
+  });
+
   test('anime notes and dropped reasons are saved in app data', () async {
     final repo = FakeRepository()..saved = sampleAppData();
     final controller = AppController(repo, FakeApiClient());
@@ -420,10 +445,7 @@ void main() {
   // '방영중'으로 나왔다. 주술회전 3기는 2026-03-27에 끝났는데 상태는 아직
   // Returning Series다.
   group('방영 상태 라벨', () {
-    Anime make({
-      required String status,
-      required String lastAirDate,
-    }) => Anime(
+    Anime make({required String status, required String lastAirDate}) => Anime(
       id: 'x',
       title: '작품',
       originalTitle: '',
@@ -499,10 +521,11 @@ void main() {
     final controller = AppController(repo, FakeApiClient());
     await controller.load();
 
-    expect(
-      controller.todayTargets.map((target) => target.anime.id).toList(),
-      ['new', 'mid', 'old'],
-    );
+    expect(controller.todayTargets.map((target) => target.anime.id).toList(), [
+      'new',
+      'mid',
+      'old',
+    ]);
   });
 
   // 마슐은 TMDB 상태가 Returning Series이고 시즌 1의 마지막 화가 2027-01-10
@@ -620,49 +643,46 @@ void main() {
 
   // 보류는 '지금 안 본다'는 뜻이다. 편성표에 남아 있으면 보류가 아니다.
   // 예전에는 '보류' 라벨을 붙여 함께 보여줬는데 그게 혼란스러웠다.
-  test(
-    'schedule excludes dropped anime and ended anime',
-    () async {
-      final airing = Anime(
-        id: 'airing',
-        title: '방영중 보류작',
-        originalTitle: '',
-        posterUrl: '',
-        genres: const ['드라마'],
-        status: 'Returning Series',
-        weekday: '매주 화요일',
-        firstAirDate: '2026-04-01',
-        seasons: const [],
-        movies: const [],
-        dropped: false,
+  test('schedule excludes dropped anime and ended anime', () async {
+    final airing = Anime(
+      id: 'airing',
+      title: '방영중 보류작',
+      originalTitle: '',
+      posterUrl: '',
+      genres: const ['드라마'],
+      status: 'Returning Series',
+      weekday: '매주 화요일',
+      firstAirDate: '2026-04-01',
+      seasons: const [],
+      movies: const [],
+      dropped: false,
+    );
+    final ended = Anime(
+      id: 'ended',
+      title: '완결 작품',
+      originalTitle: '',
+      posterUrl: '',
+      genres: const ['드라마'],
+      status: '방영 종료',
+      weekday: '화요일',
+      firstAirDate: '2025-01-01',
+      seasons: const [],
+      movies: const [],
+      dropped: false,
+    );
+    final repo = FakeRepository()
+      ..saved = AppData.empty().copyWith(
+        animeList: {'airing': airing, 'ended': ended},
+        dropped: {'airing': true},
       );
-      final ended = Anime(
-        id: 'ended',
-        title: '완결 작품',
-        originalTitle: '',
-        posterUrl: '',
-        genres: const ['드라마'],
-        status: '방영 종료',
-        weekday: '화요일',
-        firstAirDate: '2025-01-01',
-        seasons: const [],
-        movies: const [],
-        dropped: false,
-      );
-      final repo = FakeRepository()
-        ..saved = AppData.empty().copyWith(
-          animeList: {'airing': airing, 'ended': ended},
-          dropped: {'airing': true},
-        );
-      final controller = AppController(repo, FakeApiClient());
-      await controller.load();
+    final controller = AppController(repo, FakeApiClient());
+    await controller.load();
 
-      final tuesday = controller.scheduleByWeekday['화요일'] ?? const [];
+    final tuesday = controller.scheduleByWeekday['화요일'] ?? const [];
 
-      expect(tuesday.map((anime) => anime.id), isNot(contains('airing')));
-      expect(tuesday.map((anime) => anime.id), isNot(contains('ended')));
-    },
-  );
+    expect(tuesday.map((anime) => anime.id), isNot(contains('airing')));
+    expect(tuesday.map((anime) => anime.id), isNot(contains('ended')));
+  });
 
   test('마지막 화가 오래된 작품은 편성표에 넣지 않는다', () async {
     // TMDB가 완결작도 'Returning Series'로 두는 탓에 상태만 보면
@@ -725,7 +745,10 @@ void main() {
 
     await controller.search(target.title.replaceAll(' ', ''));
 
-    expect(controller.searchResults.map((item) => item.id), contains(target.id));
+    expect(
+      controller.searchResults.map((item) => item.id),
+      contains(target.id),
+    );
   });
 
   test('local search also matches anime id', () async {
@@ -827,15 +850,15 @@ void main() {
 }
 
 Anime makeTestAnime(String id, String title) => Anime(
-      id: id,
-      title: title,
-      originalTitle: '',
-      posterUrl: '',
-      genres: const [],
-      status: 'Ended',
-      weekday: '',
-      firstAirDate: '',
-      seasons: const [],
-      movies: const [],
-      dropped: false,
-    );
+  id: id,
+  title: title,
+  originalTitle: '',
+  posterUrl: '',
+  genres: const [],
+  status: 'Ended',
+  weekday: '',
+  firstAirDate: '',
+  seasons: const [],
+  movies: const [],
+  dropped: false,
+);

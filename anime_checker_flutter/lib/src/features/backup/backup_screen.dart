@@ -129,9 +129,20 @@ class BackupScreen extends ConsumerWidget {
             child: const Text('취소'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
+              // 화면이 닫히기 전에 잡아 둔다. 닫힌 뒤의 context로는
+              // 알림을 띄울 수 없다.
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
-              controller.restoreBackup(backup);
+              try {
+                await controller.restoreBackup(backup);
+              } catch (_) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('복원하지 못했어요. 기기 저장 공간을 확인해 주세요.'),
+                  ),
+                );
+              }
             },
             child: const Text('복원'),
           ),

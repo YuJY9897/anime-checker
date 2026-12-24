@@ -24,7 +24,9 @@ class EmptyState extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(42),
+          // 카드와 같은 모서리를 쓴다. 보관함이 비었을 때와 작품이 한
+          // 편이라도 있을 때 같은 자리의 상자 둥글기가 달라 보였다.
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(color: colors.outlineVariant),
           boxShadow: const [
             BoxShadow(
@@ -66,10 +68,7 @@ class EmptyState extends StatelessWidget {
               ),
               if (actionLabel != null && onAction != null) ...[
                 const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: onAction,
-                  child: Text(actionLabel!),
-                ),
+                FilledButton(onPressed: onAction, child: Text(actionLabel!)),
               ],
             ],
           ),

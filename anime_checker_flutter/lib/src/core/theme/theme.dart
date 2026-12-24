@@ -131,7 +131,9 @@ ThemeData buildAppTheme(Brightness brightness) {
       shadowColor: shadow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(42)),
+        // 42는 알약에 가까워 표지 모서리를 크게 깎아 먹었다. 안에 든
+        // 직사각형 표지와도 어긋나 보였다.
+        borderRadius: const BorderRadius.all(Radius.circular(22)),
         side: BorderSide(color: outline),
       ),
     ),

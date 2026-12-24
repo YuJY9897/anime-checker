@@ -98,7 +98,8 @@ class AppController extends ChangeNotifier {
 
   List<EpisodeTarget> get todayTargets => query.todayTargets(data);
 
-  Map<String, List<Anime>> get scheduleByWeekday => query.scheduleByWeekday(data);
+  Map<String, List<Anime>> get scheduleByWeekday =>
+      query.scheduleByWeekday(data);
 
   /// 시험에서 날짜를 고정하려고 둔 입구. 화면은 위의 getter를 쓴다.
   Map<String, List<Anime>> scheduleByWeekdayAt(DateTime now) =>
@@ -217,10 +218,7 @@ class AppController extends ChangeNotifier {
       }
       if (updated.isNotEmpty) {
         await _commit(
-          _withUpdatedAnime(
-            updated,
-            now,
-          ).copyWith(
+          _withUpdatedAnime(updated, now).copyWith(
             watchedEpisodes: _mergeMigratedWatched(watched, migratedIds),
           ),
         );
@@ -241,18 +239,25 @@ class AppController extends ChangeNotifier {
   Future<void> syncAiringEpisodes({bool force = false}) async {
     if (!_apiClient.isConfigured || episodeSyncing) return;
     final now = DateTime.now();
-    final targets = libraryAnime
-        .where((anime) => !anime.isMovie && !anime.id.startsWith('movie-'))
-        .where(
-          (anime) =>
-              isAnimeCurrentlyAiring(anime.firstAirDate, status: anime.status),
-        )
-        .where((anime) => force || sync.needsEpisodeSync(data, anime.id, now))
-        .toList()
-      // 오래 갱신되지 않은 작품부터 처리해 특정 작품만 계속 밀리지 않게 한다.
-      ..sort((a, b) => sync.lastSyncedAt(data, a.id).compareTo(
-            sync.lastSyncedAt(data, b.id),
-          ));
+    final targets =
+        libraryAnime
+            .where((anime) => !anime.isMovie && !anime.id.startsWith('movie-'))
+            .where(
+              (anime) => isAnimeCurrentlyAiring(
+                anime.firstAirDate,
+                status: anime.status,
+              ),
+            )
+            .where(
+              (anime) => force || sync.needsEpisodeSync(data, anime.id, now),
+            )
+            .toList()
+          // 오래 갱신되지 않은 작품부터 처리해 특정 작품만 계속 밀리지 않게 한다.
+          ..sort(
+            (a, b) => sync
+                .lastSyncedAt(data, a.id)
+                .compareTo(sync.lastSyncedAt(data, b.id)),
+          );
     final batch = targets.take(12).toList();
     if (batch.isEmpty) return;
 
@@ -286,10 +291,7 @@ class AppController extends ChangeNotifier {
       }
       if (updated.isNotEmpty) {
         await _commit(
-          _withUpdatedAnime(
-            updated,
-            now,
-          ).copyWith(
+          _withUpdatedAnime(updated, now).copyWith(
             watchedEpisodes: _mergeMigratedWatched(watched, migratedIds),
           ),
         );
@@ -588,11 +590,13 @@ class AppController extends ChangeNotifier {
       group = group.with_(anchorId, asSide: false);
     }
     next[id] = group.with_(otherId, asSide: otherIsSide);
-    await _commit(data.copyWith(
-      seriesGroups: _withoutEmpty(next),
-      // 직접 묶었으니 자동 묶기에서 빼 둔 기록은 푼다.
-      unlinkedAnime: _relinked([anchorId, otherId]),
-    ));
+    await _commit(
+      data.copyWith(
+        seriesGroups: _withoutEmpty(next),
+        // 직접 묶었으니 자동 묶기에서 빼 둔 기록은 푼다.
+        unlinkedAnime: _relinked([anchorId, otherId]),
+      ),
+    );
     return id;
   }
 
@@ -610,9 +614,11 @@ class AppController extends ChangeNotifier {
     if (animeIds.length < 2) return groupId ?? '';
     final next = Map<String, SeriesGroup>.from(data.seriesGroups);
     // 다른 묶음에 들어 있던 작품이면 먼저 뺀다. 두 곳에 동시에 있을 수 없다.
-    next.updateAll((key, group) => key == groupId
-        ? group
-        : animeIds.fold(group, (acc, id) => acc.without(id)));
+    next.updateAll(
+      (key, group) => key == groupId
+          ? group
+          : animeIds.fold(group, (acc, id) => acc.without(id)),
+    );
     final id = groupId ?? 'g${DateTime.now().microsecondsSinceEpoch}';
     var group = next[id] ?? SeriesGroup(id: id, title: title);
     for (final animeId in animeIds) {
@@ -620,10 +626,12 @@ class AppController extends ChangeNotifier {
       group = group.with_(animeId, asSide: false);
     }
     next[id] = group;
-    await _commit(data.copyWith(
-      seriesGroups: _withoutEmpty(next),
-      unlinkedAnime: _relinked(animeIds),
-    ));
+    await _commit(
+      data.copyWith(
+        seriesGroups: _withoutEmpty(next),
+        unlinkedAnime: _relinked(animeIds),
+      ),
+    );
     return id;
   }
 
@@ -647,17 +655,19 @@ class AppController extends ChangeNotifier {
   Future<void> removeFromSeries(String animeId) async {
     final next = Map<String, SeriesGroup>.from(data.seriesGroups);
     next.updateAll((key, group) => group.without(animeId));
-    await _commit(data.copyWith(
-      seriesGroups: _withoutEmpty(next),
-      unlinkedAnime: {...data.unlinkedAnime, animeId: true},
-    ));
+    await _commit(
+      data.copyWith(
+        seriesGroups: _withoutEmpty(next),
+        unlinkedAnime: {...data.unlinkedAnime, animeId: true},
+      ),
+    );
   }
 
   /// 자동 묶기에서 빼 둔 기록에서 [animeIds]를 지운 것.
   Map<String, bool> _relinked(List<String> animeIds) => {
-        for (final entry in data.unlinkedAnime.entries)
-          if (!animeIds.contains(entry.key)) entry.key: entry.value,
-      };
+    for (final entry in data.unlinkedAnime.entries)
+      if (!animeIds.contains(entry.key)) entry.key: entry.value,
+  };
 
   Future<void> renameSeries(String groupId, String title) async {
     final group = data.seriesGroups[groupId];
@@ -713,11 +723,23 @@ class AppController extends ChangeNotifier {
       _commit(backup.copyWith(updatedAt: DateTime.now()), force: true);
 
   Future<void> _commit(AppData next, {bool force = false}) async {
+    final previous = data;
     data = next.copyWith(updatedAt: DateTime.now());
     // 불러오기가 실패한 상태에서 저장하면 깨진 원본 자리에 빈 보관함이
     // 덮여 쓰인다. 백업 복원만 예외로 두고, 그때 정상 상태로 되돌린다.
     if (force) error = null;
-    if (error == null) await _localRepository.save(data);
+    if (error == null) {
+      try {
+        await _localRepository.save(data);
+      } catch (_) {
+        // 저장이 안 됐는데 메모리만 새 값으로 두면, 화면에는 바뀐 것처럼
+        // 보이고 파일에는 안 들어간 상태가 남는다. 다음 저장이 성공할 때
+        // 그 값이 함께 들어가므로 되돌려서 화면과 파일을 맞춘다.
+        data = previous;
+        notifyListeners();
+        rethrow;
+      }
+    }
     notifyListeners();
   }
 }

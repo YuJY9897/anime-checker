@@ -200,7 +200,10 @@ class LibraryScreen extends ConsumerWidget {
                     anime.weekday,
                   if (mode == LibraryMode.dropped && reason.isNotEmpty) reason,
                   controller.progressLabel(anime),
-                  controller.latestWatchLabel(anime),
+                  // 한 화도 안 봤으면 '0/10화 · 0%'가 이미 그 말이다.
+                  // '아직 시청 기록 없음'까지 붙으면 같은 말을 두 번 한다.
+                  if (controller.progressRatio(anime) > 0)
+                    controller.latestWatchLabel(anime),
                 ];
                 return AnimePosterCard.fromAnime(
                   anime: anime,

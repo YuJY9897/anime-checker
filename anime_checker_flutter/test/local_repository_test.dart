@@ -29,8 +29,10 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  File dataFile() => File('${temp.path}${Platform.pathSeparator}'
-      'anime_checker_data.json');
+  File dataFile() => File(
+    '${temp.path}${Platform.pathSeparator}'
+    'anime_checker_data.json',
+  );
 
   AppData oneAnime() {
     const anime = Anime(
@@ -88,6 +90,20 @@ void main() {
 
     final loaded = await LocalRepository().load();
     expect(loaded.animeList, isEmpty);
+  });
+
+  // 깨진 저장본은 옆으로 치워 두므로 원본 자리가 빈다. 그 빈자리를 '처음
+  // 설치'로 보고 샘플을 만들어 저장하면, 샘플이 정식 저장본이 되어 치워 둔
+  // 기록으로 돌아갈 길이 사라진다.
+  test('깨진 저장본을 치운 뒤에도 샘플로 덮지 않는다', () async {
+    await dataFile().writeAsString('{망가진 내용', flush: true);
+
+    await expectLater(LocalRepository().load(), throwsFormatException);
+    expect(await dataFile().exists(), isFalse, reason: '원본은 옆으로 치운다');
+
+    // 앱을 다시 켠 상황.
+    await expectLater(LocalRepository().load(), throwsFormatException);
+    expect(await dataFile().exists(), isFalse, reason: '샘플을 만들어 저장하면 안 된다');
   });
 
   test('저장을 여러 번 겹쳐도 파일이 깨지지 않는다', () async {

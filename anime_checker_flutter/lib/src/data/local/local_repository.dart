@@ -24,6 +24,12 @@ class LocalRepository {
     if (kIsWeb) return _webCache ??= sampleAppData();
     final file = await dataFileForTest();
     if (!await file.exists()) {
+      // 깨진 저장본을 옆으로 치워 둔 적이 있으면 처음 설치한 것이 아니다.
+      // 그때 샘플을 만들어 저장하면 그 샘플이 정식 저장본이 되어, 치워 둔
+      // 기록으로 돌아갈 길이 사라진다. 파일이 없는 이유를 먼저 가린다.
+      if (await _hasKeptBroken(file)) {
+        throw const FormatException(_brokenMessage);
+      }
       final data = sampleAppData();
       await save(data);
       return data;
@@ -36,7 +42,8 @@ class LocalRepository {
       // 내용이 깨졌으면 빈 보관함으로 열어 주지 않는다. 그대로 열면 다음
       // 저장이 실제 기록을 덮어써 되돌릴 방법이 없어진다. 원본을 옆으로
       // 옮겨 두고 실패를 알린다.
-      final kept = '${file.path}.broken-'
+      final kept =
+          '${file.path}.broken-'
           '${DateTime.now().millisecondsSinceEpoch}';
       try {
         await file.rename(kept);
@@ -44,10 +51,19 @@ class LocalRepository {
         // 옮기는 것까지 실패하면 원본은 그대로 남는다. 어차피 저장을
         // 막아야 하므로 아래에서 실패로 알린다.
       }
-      throw const FormatException(
-        '저장 파일이 깨져 보관함을 열지 못했습니다. 원본은 지우지 않고 따로 보관했습니다.',
-      );
+      throw const FormatException(_brokenMessage);
     }
+  }
+
+  static const _brokenMessage =
+      '저장 파일이 깨져 보관함을 열지 못했습니다. 원본은 지우지 않고 따로 보관했습니다.';
+
+  /// 치워 둔 깨진 저장본이 하나라도 남아 있는지 본다.
+  Future<bool> _hasKeptBroken(File file) async {
+    final dir = file.parent;
+    if (!await dir.exists()) return false;
+    final prefix = '${file.path}.broken-';
+    return dir.list().any((entry) => entry.path.startsWith(prefix));
   }
 
   /// 저장이 겹치면 같은 임시 파일을 두고 다투다 rename이 실패한다.

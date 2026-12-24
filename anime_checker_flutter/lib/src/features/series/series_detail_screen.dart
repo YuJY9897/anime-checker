@@ -203,7 +203,9 @@ class SeriesDetailScreen extends ConsumerWidget {
             statusLabel: controller.animeStatusLabel(anime),
             metaLines: [
               controller.progressLabel(anime),
-              controller.latestWatchLabel(anime),
+              // 한 화도 안 봤으면 '0/10화 · 0%'가 이미 그 말이다.
+              if (controller.progressRatio(anime) > 0)
+                controller.latestWatchLabel(anime),
             ],
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(

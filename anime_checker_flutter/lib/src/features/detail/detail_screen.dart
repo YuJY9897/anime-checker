@@ -113,9 +113,9 @@ class DetailScreen extends ConsumerWidget {
               Expanded(
                 child: Text(
                   group.title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               TextButton(
@@ -274,10 +274,13 @@ class DetailScreen extends ConsumerWidget {
                             controller.progressLabel(anime),
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
-                          Text(
-                            controller.latestWatchLabel(anime),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
+                          // 한 화도 안 봤으면 바로 위 '0/10화 · 0%'가 이미
+                          // 그 말이다. 목록 화면들과 같은 조건을 쓴다.
+                          if (controller.progressRatio(anime) > 0)
+                            Text(
+                              controller.latestWatchLabel(anime),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                         ],
                       ],
                     ),
