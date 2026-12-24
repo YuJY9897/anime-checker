@@ -16,6 +16,7 @@ class AppData {
     required this.droppedReasons,
     required this.animeSyncedAt,
     required this.seriesGroups,
+    required this.unlinkedAnime,
     required this.lastSeenPatchVersion,
     required this.updatedAt,
     required this.backupVersion,
@@ -33,6 +34,7 @@ class AppData {
     droppedReasons: const {},
     animeSyncedAt: const {},
     seriesGroups: const {},
+    unlinkedAnime: const {},
     lastSeenPatchVersion: '',
     updatedAt: DateTime.now(),
     backupVersion: 1,
@@ -55,6 +57,10 @@ class AppData {
   /// 작품 자체는 animeList에 그대로 있고 시청 기록 좌표도 바뀌지 않는다.
   final Map<String, SeriesGroup> seriesGroups;
 
+  /// 묶음에서 일부러 뺀 작품. 제목이 같은 계열이어도 다시 자동으로 묶지
+  /// 않는다. 사용자가 직접 다시 묶으면 여기서 빠진다.
+  final Map<String, bool> unlinkedAnime;
+
   /// 사용자가 마지막으로 확인한 업데이트 안내 버전.
   final String lastSeenPatchVersion;
   final DateTime updatedAt;
@@ -72,6 +78,7 @@ class AppData {
     Map<String, String>? droppedReasons,
     Map<String, String>? animeSyncedAt,
     Map<String, SeriesGroup>? seriesGroups,
+    Map<String, bool>? unlinkedAnime,
     String? lastSeenPatchVersion,
     DateTime? updatedAt,
     int? backupVersion,
@@ -87,6 +94,7 @@ class AppData {
     droppedReasons: droppedReasons ?? this.droppedReasons,
     animeSyncedAt: animeSyncedAt ?? this.animeSyncedAt,
     seriesGroups: seriesGroups ?? this.seriesGroups,
+    unlinkedAnime: unlinkedAnime ?? this.unlinkedAnime,
     lastSeenPatchVersion: lastSeenPatchVersion ?? this.lastSeenPatchVersion,
     updatedAt: updatedAt ?? this.updatedAt,
     backupVersion: backupVersion ?? this.backupVersion,
@@ -139,6 +147,8 @@ class AppData {
           group.id == '$key' ? group : group.withId('$key'),
         );
       }),
+      // 이 키가 없던 저장본은 뺀 작품이 없는 것으로 읽는다.
+      unlinkedAnime: boolMapFrom(json['unlinkedAnime']),
       lastSeenPatchVersion: json['lastSeenPatchVersion'] as String? ?? '',
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
@@ -165,6 +175,7 @@ class AppData {
     'seriesGroups': seriesGroups.map(
       (key, value) => MapEntry(key, value.toJson()),
     ),
+    'unlinkedAnime': unlinkedAnime,
     'lastSeenPatchVersion': lastSeenPatchVersion,
     'updatedAt': updatedAt.toIso8601String(),
     'backupVersion': backupVersion,

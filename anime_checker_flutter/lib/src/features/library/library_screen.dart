@@ -11,6 +11,7 @@ import '../../widgets/series_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/scroll_top_area.dart';
 import '../detail/detail_screen.dart';
+import '../series/series_detail_screen.dart';
 
 enum LibraryMode { library, dropped }
 
@@ -59,6 +60,34 @@ extension LibrarySortText on LibrarySort {
     }
     return LibrarySort.title;
   }
+}
+
+/// 제목으로 짐작해 모아 둔 칸을 묶음으로 저장하고 시리즈 화면을 연다.
+///
+/// 멤버 가운데 이미 저장된 묶음에 든 작품이 있으면 그 묶음에 이어 넣는다.
+/// 새로 만들면 사용자가 붙인 이름과 본편·외전 구분이 사라진다.
+Future<void> _openGuessedSeries(
+  BuildContext context,
+  AppController controller,
+  SeriesEntry entry,
+) async {
+  String? existing;
+  for (final anime in entry.members) {
+    final group = controller.groupOf(anime.id);
+    if (group != null) {
+      existing = group.id;
+      break;
+    }
+  }
+  final id = await controller.linkSeriesAll(
+    animeIds: [for (final anime in entry.members) anime.id],
+    title: entry.title,
+    groupId: existing,
+  );
+  if (!context.mounted || id.isEmpty) return;
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(groupId: id)));
 }
 
 class LibraryScreen extends ConsumerWidget {
@@ -140,6 +169,12 @@ class LibraryScreen extends ConsumerWidget {
                     context,
                     controller,
                     entry,
+                    // 저장된 묶음은 그대로 시리즈 화면으로 간다. 제목으로
+                    // 짐작해 모아 둔 칸은 저장된 묶음이 없으므로, 누른
+                    // 그때 묶음으로 저장하고 같은 화면을 연다.
+                    onTap: entry.group != null
+                        ? null
+                        : () => _openGuessedSeries(context, controller, entry),
                     actions: [
                       AnimeCardAction(
                         label: mode == LibraryMode.library ? '보류' : '복귀',

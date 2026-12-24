@@ -801,4 +801,68 @@ void main() {
     expect(hasUsefulText('???'), isFalse);
     expect(hasUsefulText('금요일'), isTrue);
   });
+
+  group('자동 묶기에서 뺀 작품', () {
+    Future<AppController> controllerWithFate() async {
+      final controller = AppController(FakeRepository(), FakeApiClient());
+      await controller.addAnime(makeTestAnime('45845', '페이트/제로'));
+      await controller.addAnime(makeTestAnime('61415', '페이트/스테이 나이트'));
+      return controller;
+    }
+
+    test('묶음에서 빼면 기록이 남아 다시 묶이지 않는다', () async {
+      final controller = await controllerWithFate();
+      await controller.linkSeriesAll(
+        animeIds: ['45845', '61415'],
+        title: '페이트 시리즈',
+      );
+
+      await controller.removeFromSeries('61415');
+
+      expect(controller.data.unlinkedAnime['61415'], isTrue);
+      final entries = controller.foldIntoSeries(controller.libraryAnime);
+      expect(entries.every((entry) => !entry.isGroup), isTrue);
+    });
+
+    test('직접 다시 묶으면 뺀 기록이 풀린다', () async {
+      final controller = await controllerWithFate();
+      await controller.linkSeriesAll(
+        animeIds: ['45845', '61415'],
+        title: '페이트 시리즈',
+      );
+      await controller.removeFromSeries('61415');
+
+      await controller.linkSeries(anchorId: '45845', otherId: '61415');
+
+      expect(controller.data.unlinkedAnime.containsKey('61415'), isFalse);
+    });
+
+    // 멤버 수만큼 저장하면 중간에 한 개짜리 묶음이 끼어 그룹이 지워진다.
+    test('한 번에 묶으면 셋이 한 묶음으로 남는다', () async {
+      final controller = await controllerWithFate();
+      await controller.addAnime(makeTestAnime('132848', '페이트 그랜드 카니발'));
+
+      final id = await controller.linkSeriesAll(
+        animeIds: ['45845', '61415', '132848'],
+        title: '페이트 시리즈',
+      );
+
+      expect(controller.data.seriesGroups[id]?.allIds.length, 3);
+      expect(controller.data.seriesGroups.length, 1);
+    });
+  });
 }
+
+Anime makeTestAnime(String id, String title) => Anime(
+      id: id,
+      title: title,
+      originalTitle: '',
+      posterUrl: '',
+      genres: const [],
+      status: 'Ended',
+      weekday: '',
+      firstAirDate: '',
+      seasons: const [],
+      movies: const [],
+      dropped: false,
+    );

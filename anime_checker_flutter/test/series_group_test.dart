@@ -423,4 +423,86 @@ void main() {
       );
     });
   });
+
+  group('보관함 자동 묶기', () {
+    final zero = makeAnime('45845', '페이트/제로');
+    final ubw = makeAnime('61415', '페이트/스테이 나이트');
+    final jjk = makeAnime('95479', '주술회전');
+
+    AppData libraryWith({
+      Map<String, SeriesGroup> groups = const {},
+      Map<String, bool> unlinked = const {},
+    }) => AppData.empty().copyWith(
+      animeList: {'45845': zero, '61415': ubw, '95479': jjk},
+      seriesGroups: groups,
+      unlinkedAnime: unlinked,
+    );
+
+    test('묶어 두지 않아도 제목 앞부분이 같으면 한 칸이 된다', () {
+      final entries = foldIntoSeries(libraryWith(), [zero, ubw, jjk]);
+
+      expect(entries.length, 2);
+      expect(entries.first.isGroup, isTrue);
+      expect(entries.first.title, '페이트 시리즈');
+      expect(entries.first.members.map((a) => a.id), ['45845', '61415']);
+      expect(entries.last.title, '주술회전');
+    });
+
+    // 짐작한 칸은 저장된 그룹이 없다. 누를 곳을 화면이 정해 줘야 한다.
+    test('짐작한 칸에는 저장된 그룹이 없다', () {
+      final entries = foldIntoSeries(libraryWith(), [zero, ubw]);
+
+      expect(entries.single.group, isNull);
+      expect(entries.single.isGroup, isTrue);
+    });
+
+    test('묶음에서 뺀 작품은 다시 자동으로 묶이지 않는다', () {
+      final entries = foldIntoSeries(libraryWith(unlinked: {'61415': true}), [
+        zero,
+        ubw,
+        jjk,
+      ]);
+
+      expect(entries.length, 3);
+      expect(entries.every((entry) => !entry.isGroup), isTrue);
+    });
+
+    // 저장된 묶음만으로 칸이 채워지면 누를 곳이 시리즈 화면으로 정해진다.
+    test('저장된 묶음만 든 칸은 그룹 칸이 된다', () {
+      final saved = const SeriesGroup(
+        id: 'g1',
+        title: '페이트 시리즈',
+        mainIds: ['61415'],
+        sideIds: ['45845'],
+      );
+      final entries = foldIntoSeries(libraryWith(groups: {'g1': saved}), [
+        zero,
+        ubw,
+      ]);
+
+      expect(entries.single.group?.id, 'g1');
+      // 저장된 순서(본편 다음 외전)를 지킨다. 넘겨준 순서가 아니다.
+      expect(entries.single.members.map((a) => a.id), ['61415', '45845']);
+    });
+
+    // 칸에 '시리즈 3'이라 적고 들어가면 2편만 있는 어긋남을 막는다.
+    test('저장 묶음에 짐작한 작품이 섞이면 짐작 칸으로 둔다', () {
+      final carnival = makeAnime('132848', '페이트 그랜드 카니발');
+      final saved = const SeriesGroup(
+        id: 'g1',
+        title: '페이트 시리즈',
+        mainIds: ['45845'],
+        sideIds: ['61415'],
+      );
+      final data = AppData.empty().copyWith(
+        animeList: {'45845': zero, '61415': ubw, '132848': carnival},
+        seriesGroups: {'g1': saved},
+      );
+      final entries = foldIntoSeries(data, [zero, ubw, carnival]);
+
+      expect(entries.single.group, isNull);
+      expect(entries.single.title, '페이트 시리즈');
+      expect(entries.single.members.length, 3);
+    });
+  });
 }

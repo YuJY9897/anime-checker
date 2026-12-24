@@ -61,46 +61,38 @@ SeriesGroup? groupOf(AppData data, String animeId) {
 
 /// 작품 목록을 묶음 단위로 접는다.
 ///
-/// 같은 그룹에 속한 작품이 여러 개 있어도 칸은 하나만 나온다. 그 자리는
-/// 그룹에서 처음 만난 작품의 자리다. 정렬이 이미 되어 있으면 순서가 유지된다.
-List<SeriesEntry> foldIntoSeries(AppData data, List<Anime> items) {
-  final entries = <SeriesEntry>[];
-  final seenGroups = <String>{};
-  final byId = {for (final anime in items) anime.id: anime};
-  for (final anime in items) {
-    final group = groupOf(data, anime.id);
-    if (group == null) {
-      entries.add(SeriesEntry.single(anime));
-      continue;
-    }
-    if (!seenGroups.add(group.id)) continue;
-    // 그룹에 적힌 순서(본편 다음 외전)대로, 이 목록에 있는 것만 모은다.
-    final members = [
-      for (final id in group.allIds)
-        if (byId[id] != null) byId[id]!,
-    ];
-    // 걸러진 목록에 한 편만 남았으면 묶어 보여줄 것이 없다. 묶음으로 두면
-    // '시리즈 1' 카드가 생기고, 보류가 섞인 묶음은 보관함과 보류에
-    // 각각 한 칸씩 쪼개져 두 군데에 나타난다.
-    if (members.length < 2) {
-      entries.add(SeriesEntry.single(anime));
-      continue;
-    }
-    entries.add(SeriesEntry.grouped(group, members));
-  }
-  return entries;
-}
+/// 저장해 둔 묶음은 그대로 한 칸이 되고, 묶어 두지 않았어도 제목 앞부분이
+/// 같으면 한 칸으로 모은다. 그 자리는 묶음에서 처음 만난 작품의 자리다.
+/// 정렬이 이미 되어 있으면 순서가 유지된다.
+List<SeriesEntry> foldIntoSeries(AppData data, List<Anime> items) =>
+    _fold(data, items, keepSavedGroups: true);
 
 /// 검색 결과를 시리즈 단위로 접는다.
 ///
 /// 보관함 묶음은 보관함에 넣은 작품만 담아서, 묶어 둔 시리즈를 다시 검색하면
 /// 묶음 칸 옆에 같은 시리즈의 다른 작품이 하나씩 또 나왔다. 검색은 '이 시리즈에
-/// 뭐가 있나'를 보는 자리라 제목이 같은 계열이면 보관함에 없는 작품까지
-/// 한 칸에 모은다. 칸을 누르면 안에 든 작품을 각각 추가할 수 있다.
-List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
+/// 뭐가 있나'를 보는 자리라 저장 묶음도 짐작한 칸과 똑같이 다뤄, 보관함에 없는
+/// 작품까지 한 칸에 모은다. 칸을 누르면 안에 든 작품을 각각 추가할 수 있다.
+List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) =>
+    _fold(data, items, keepSavedGroups: false);
+
+/// 보관함과 검색이 같은 규칙으로 묶도록 한 군데에 둔다.
+///
+/// [keepSavedGroups]가 참이면, 저장해 둔 묶음에 든 작품만으로 칸이 채워질 때
+/// 저장된 순서(본편 다음 외전)를 지키는 묶음 칸이 되어 누르면 시리즈 화면으로
+/// 간다. 짐작으로 합류한 작품이 섞이면 그 작품은 아직 묶음에 저장돼 있지
+/// 않으므로, 칸에 적힌 수와 시리즈 화면에 보이는 수가 어긋나지 않도록
+/// 짐작 칸으로 둔다.
+List<SeriesEntry> _fold(
+  AppData data,
+  List<Anime> items, {
+  required bool keepSavedGroups,
+}) {
   final keyOf = <String, String>{};
   final labelOf = <String, String>{};
   for (final anime in items) {
+    // 묶음에서 일부러 뺀 작품은 제목이 같은 계열이어도 다시 모으지 않는다.
+    if (data.unlinkedAnime[anime.id] == true) continue;
     final prefix = _seriesPrefix(anime.title);
     if (prefix.isEmpty) continue;
     final key = prefix.toLowerCase();
@@ -108,7 +100,7 @@ List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
     labelOf.putIfAbsent(key, () => prefix);
   }
   // '페이트 그랜드 카니발'이나 '진격의 거인'처럼 구분자가 없는 제목은, 같은
-  // 결과 안에 이미 있는 앞부분과 같거나 그 앞부분 + 공백으로 시작할 때만
+  // 목록 안에 이미 있는 앞부분과 같거나 그 앞부분 + 공백으로 시작할 때만
   // 넣는다. 아무 제목이나 첫 낱말로 묶으면 '나의 행복한 결혼'과
   // '나의 히어로 아카데미아'가 한 칸이 된다.
   // 겹치는 앞부분이 여럿이면 긴 쪽이 더 좁게 가리키므로 긴 쪽을 쓴다.
@@ -116,6 +108,7 @@ List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
     ..sort((a, b) => b.length.compareTo(a.length));
   for (final anime in items) {
     if (keyOf.containsKey(anime.id)) continue;
+    if (data.unlinkedAnime[anime.id] == true) continue;
     final title = anime.title.trim().toLowerCase();
     for (final key in keys) {
       if (title == key || title.startsWith('$key ')) {
@@ -156,6 +149,7 @@ List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
     if (key == null) continue;
     members.putIfAbsent(key, () => []).add(anime);
   }
+  final byId = {for (final anime in items) anime.id: anime};
   final entries = <SeriesEntry>[];
   final seen = <String>{};
   for (final anime in items) {
@@ -166,19 +160,38 @@ List<SeriesEntry> foldSearchResults(AppData data, List<Anime> items) {
       continue;
     }
     if (!seen.add(key!)) continue;
+    final saved = _savedGroupOf(data, mates);
+    final loose = saved == null
+        ? mates
+        : [
+            for (final mate in mates)
+              if (!saved.contains(mate.id)) mate,
+          ];
+    if (keepSavedGroups && saved != null && loose.isEmpty) {
+      entries.add(
+        SeriesEntry.grouped(saved, [
+          for (final id in saved.allIds)
+            if (byId[id] != null) byId[id]!,
+        ]),
+      );
+      continue;
+    }
     // 이미 묶어 둔 시리즈면 사용자가 붙인 이름을 그대로 쓴다.
     final prefix = labelOf[key];
-    var label = prefix == null ? mates.first.title : '$prefix 시리즈';
-    for (final mate in mates) {
-      final saved = groupOf(data, mate.id);
-      if (saved != null) {
-        label = saved.title;
-        break;
-      }
-    }
+    final label =
+        saved?.title ?? (prefix == null ? mates.first.title : '$prefix 시리즈');
     entries.add(SeriesEntry.guessed(label, mates));
   }
   return entries;
+}
+
+/// 칸에 든 작품 가운데 저장된 묶음에 들어 있는 첫 작품의 묶음.
+SeriesGroup? _savedGroupOf(AppData data, List<Anime> mates) {
+  for (final mate in mates) {
+    final saved = groupOf(data, mate.id);
+    if (saved != null) return saved;
+  }
+  return null;
 }
 
 /// 그룹 안에서 본편으로 분류된 작품들. 저장된 순서를 지킨다.

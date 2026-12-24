@@ -588,7 +588,42 @@ class AppController extends ChangeNotifier {
       group = group.with_(anchorId, asSide: false);
     }
     next[id] = group.with_(otherId, asSide: otherIsSide);
-    await _commit(data.copyWith(seriesGroups: _withoutEmpty(next)));
+    await _commit(data.copyWith(
+      seriesGroups: _withoutEmpty(next),
+      // 직접 묶었으니 자동 묶기에서 빼 둔 기록은 푼다.
+      unlinkedAnime: _relinked([anchorId, otherId]),
+    ));
+    return id;
+  }
+
+  /// 제목으로 짐작해 보여 주던 칸을 그대로 묶음으로 저장한다.
+  ///
+  /// [linkSeries]를 멤버 수만큼 부르면 저장도 그만큼 일어나고, 중간에 멤버가
+  /// 하나뿐인 상태가 끼어 그룹이 지워진다. 한 번에 넣고 한 번 저장한다.
+  /// [groupId]를 주면 그 묶음에 이어 넣어, 사용자가 붙인 이름과 본편·외전
+  /// 구분이 남는다.
+  Future<String> linkSeriesAll({
+    required List<String> animeIds,
+    required String title,
+    String? groupId,
+  }) async {
+    if (animeIds.length < 2) return groupId ?? '';
+    final next = Map<String, SeriesGroup>.from(data.seriesGroups);
+    // 다른 묶음에 들어 있던 작품이면 먼저 뺀다. 두 곳에 동시에 있을 수 없다.
+    next.updateAll((key, group) => key == groupId
+        ? group
+        : animeIds.fold(group, (acc, id) => acc.without(id)));
+    final id = groupId ?? 'g${DateTime.now().microsecondsSinceEpoch}';
+    var group = next[id] ?? SeriesGroup(id: id, title: title);
+    for (final animeId in animeIds) {
+      if (group.contains(animeId)) continue;
+      group = group.with_(animeId, asSide: false);
+    }
+    next[id] = group;
+    await _commit(data.copyWith(
+      seriesGroups: _withoutEmpty(next),
+      unlinkedAnime: _relinked(animeIds),
+    ));
     return id;
   }
 
@@ -606,11 +641,23 @@ class AppController extends ChangeNotifier {
   }
 
   /// 작품을 시리즈에서 뺀다. 그룹이 비면 그룹 자체가 사라진다.
+  ///
+  /// 뺀 작품은 기억해 둔다. 안 그러면 제목 앞부분이 같다는 이유로 다음
+  /// 화면에서 그 묶음에 다시 자동으로 합쳐져, 뺀 것이 되살아난다.
   Future<void> removeFromSeries(String animeId) async {
     final next = Map<String, SeriesGroup>.from(data.seriesGroups);
     next.updateAll((key, group) => group.without(animeId));
-    await _commit(data.copyWith(seriesGroups: _withoutEmpty(next)));
+    await _commit(data.copyWith(
+      seriesGroups: _withoutEmpty(next),
+      unlinkedAnime: {...data.unlinkedAnime, animeId: true},
+    ));
   }
+
+  /// 자동 묶기에서 빼 둔 기록에서 [animeIds]를 지운 것.
+  Map<String, bool> _relinked(List<String> animeIds) => {
+        for (final entry in data.unlinkedAnime.entries)
+          if (!animeIds.contains(entry.key)) entry.key: entry.value,
+      };
 
   Future<void> renameSeries(String groupId, String title) async {
     final group = data.seriesGroups[groupId];
