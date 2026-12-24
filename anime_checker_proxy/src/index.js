@@ -206,13 +206,53 @@ function isUntranslatedJapaneseTitle(name = '') {
   return /[぀-ゟ゠-ヿ]/.test(name) && !hasKorean(name);
 }
 
-async function searchAnime(env, query) {
-  if (!query.trim()) return {items: []};
+// 띄어쓰기를 무시하고 견줄 수 있게 공백을 지우고 소문자로 맞춘다.
+function packTitle(text) {
+  return String(text || '').replace(/\s+/g, '').toLowerCase();
+}
+
+async function searchAnimeOnce(env, query) {
   const data = await tmdb(env, `/search/tv?query=${encodeURIComponent(query)}&include_adult=false`);
-  const results = (data.results || [])
+  return (data.results || [])
     .filter((item) => isAnimeTv(item) && (item.original_language === 'ja' || hasKorean(item.name)))
     .filter((item) => !isUntranslatedJapaneseTitle(item.name));
-  return {items: results.slice(0, 20).map(toAnime)};
+}
+
+async function searchAnime(env, query) {
+  const raw = query.trim();
+  if (!raw) return {items: []};
+  const first = await searchAnimeOnce(env, raw);
+  if (first.length) return {items: first.slice(0, 20).map(toAnime)};
+
+  // TMDB는 공백으로 나뉜 단어의 앞부분부터 맞춘다. '칼날'이나 '프리렌'은
+  // 한 단어 전체라 걸리지만, 띄어쓰기가 원제와 다르면 한 건도 안 나온다.
+  // '주술 회전'(원제는 붙여 씀)과 '장송의프리렌'(원제는 띄어 씀)이 그랬다.
+  // 공백을 지운 질의로 한 번, 그래도 없으면 앞부분을 줄여 가며 찾는다.
+  const packed = packTitle(raw);
+  if (!packed) return {items: []};
+  const tried = new Set([raw]);
+  const candidates = [];
+  if (packed !== raw) candidates.push(packed);
+  // '장송의프리렌'은 '장송의'에서 걸린다. 한국어 제목은 2~4글자 덩어리로
+  // 시작하는 경우가 많아 앞 4·3·2글자만 본다. 더 잘게 쪼개면 TMDB 요청만
+  // 늘고 엉뚱한 작품이 섞인다.
+  for (const length of [4, 3, 2]) {
+    if (length < packed.length) candidates.push(packed.slice(0, length));
+  }
+  for (const candidate of candidates) {
+    if (tried.has(candidate)) continue;
+    tried.add(candidate);
+    const found = await searchAnimeOnce(env, candidate);
+    // 앞부분만으로 찾았으므로 엉뚱한 작품이 섞인다. 띄어쓰기를 지우고
+    // 질의를 품은 제목만 남긴다.
+    const matched = found.filter(
+      (item) =>
+        packTitle(item.name).includes(packed) ||
+        packTitle(item.original_name).includes(packed),
+    );
+    if (matched.length) return {items: matched.slice(0, 20).map(toAnime)};
+  }
+  return {items: []};
 }
 
 // 상세는 서브요청이 가장 많이 드는 경로라 KV에 캐시한다.

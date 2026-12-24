@@ -299,14 +299,22 @@ String inferredCurrentWeekday(Anime anime, {DateTime? now}) {
   return weekdayLabel(bestDate);
 }
 
+/// 띄어쓰기를 무시하고 견줄 수 있게 공백을 지우고 소문자로 맞춘다.
+String packedTitle(String text) =>
+    text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
 List<Anime> searchLocal(AppData data, String keyword) {
   final lowered = keyword.toLowerCase();
+  // 띄어쓰기를 지우고 견준다. '장송의프리렌'이나 '주술 회전'처럼 띄어쓰기가
+  // 제목과 달라도 걸린다.
+  final packed = packedTitle(keyword);
+  if (packed.isEmpty) return const [];
   return allAnime(data).where((anime) {
     // 작품 번호는 정확히 같을 때만 친다. 부분 일치로 두면 '1'만 쳐도
     // 번호에 1이 든 작품이 줄줄이 걸려 제목 검색 결과를 밀어냈다.
     return anime.id.toLowerCase() == lowered ||
-        anime.title.toLowerCase().contains(lowered) ||
-        anime.originalTitle.toLowerCase().contains(lowered);
+        packedTitle(anime.title).contains(packed) ||
+        packedTitle(anime.originalTitle).contains(packed);
   }).toList();
 }
 
