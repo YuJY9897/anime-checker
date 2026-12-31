@@ -4,6 +4,8 @@
 class AppSettings {
   const AppSettings({
     required this.librarySort,
+    required this.newAnimeSort,
+    required this.newEpisodeSort,
     required this.showPosterImages,
     required this.showNewsImages,
     required this.openNewsInsideApp,
@@ -13,6 +15,10 @@ class AppSettings {
   factory AppSettings.defaults() {
     return AppSettings(
       librarySort: 'title',
+      // 새 화는 '언제 나오나'를 보는 자리라 방영일 빠른 순이 기본이다.
+      newAnimeSort: 'airDateAsc',
+      // 새 화는 어제 올라온 화를 먼저 보는 자리다.
+      newEpisodeSort: 'recentEpisode',
       // 기본은 작은 표지 한 줄 목록. 한 화면에 더 많이 담기고, 큰 표지는
       // 보고 싶은 사람이 환경설정에서 켠다.
       showPosterImages: false,
@@ -23,6 +29,8 @@ class AppSettings {
   }
 
   final String librarySort;
+  final String newAnimeSort;
+  final String newEpisodeSort;
   final bool showPosterImages;
   final bool showNewsImages;
   final bool openNewsInsideApp;
@@ -30,12 +38,16 @@ class AppSettings {
 
   AppSettings copyWith({
     String? librarySort,
+    String? newAnimeSort,
+    String? newEpisodeSort,
     bool? showPosterImages,
     bool? showNewsImages,
     bool? openNewsInsideApp,
     bool? darkMode,
   }) => AppSettings(
     librarySort: librarySort ?? this.librarySort,
+    newAnimeSort: newAnimeSort ?? this.newAnimeSort,
+    newEpisodeSort: newEpisodeSort ?? this.newEpisodeSort,
     showPosterImages: showPosterImages ?? this.showPosterImages,
     showNewsImages: showNewsImages ?? this.showNewsImages,
     openNewsInsideApp: openNewsInsideApp ?? this.openNewsInsideApp,
@@ -47,6 +59,9 @@ class AppSettings {
     if (json == null) return defaults;
     return defaults.copyWith(
       librarySort: json['librarySort'] as String? ?? defaults.librarySort,
+      newAnimeSort: json['newAnimeSort'] as String? ?? defaults.newAnimeSort,
+      newEpisodeSort:
+          json['newEpisodeSort'] as String? ?? defaults.newEpisodeSort,
       showPosterImages:
           json['showPosterImages'] as bool? ?? defaults.showPosterImages,
       showNewsImages:
@@ -59,6 +74,8 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
     'librarySort': librarySort,
+    'newAnimeSort': newAnimeSort,
+    'newEpisodeSort': newEpisodeSort,
     'showPosterImages': showPosterImages,
     'showNewsImages': showNewsImages,
     'openNewsInsideApp': openNewsInsideApp,

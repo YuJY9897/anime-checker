@@ -124,7 +124,8 @@ class AppController extends ChangeNotifier {
   bool isEpisodeWatched(String animeId, int seasonNumber, int episodeNumber) =>
       query.isEpisodeWatched(data, animeId, seasonNumber, episodeNumber);
 
-  bool isMovieWatched(String movieId) => query.isMovieWatched(data, movieId);
+  bool isMovieWatched(String movieId) =>
+      query.isMovieWatched(data, query.movieWatchKey(movieId));
 
   int watchedCount(Anime anime) => query.watchedCount(data, anime);
 
@@ -462,6 +463,72 @@ class AppController extends ChangeNotifier {
     await _commit(mutate.withAnimeAdded(data, anime.id, stored));
   }
 
+  /// 시리즈 칸을 통째로 보관함에 넣는다. 안에 든 TV 작품과, 그 상세에 딸린
+  /// 극장판까지 각각 한 작품으로 들어간다. 시청 기록은 넣은 뒤에 보관함에서
+  /// 작품마다 남긴다.
+  ///
+  /// 작품마다 addAnime을 부르면 저장도 그 수만큼 일어난다. 중간에 끊기면
+  /// 반만 들어간 보관함이 남으므로, 다 모은 뒤 한 번에 저장한다.
+  Future<void> addSeries(List<Anime> members) async {
+    final targets = [
+      for (final anime in members)
+        if (!isInLibrary(anime.id)) anime,
+    ];
+    if (targets.isEmpty) return;
+
+    // 하나씩 기다리면 8편짜리 시리즈에서 눈에 띄게 느리다.
+    final fetched = await Future.wait(targets.map(_fetchForLibrary));
+
+    var next = data;
+    final seen = <String>{};
+    for (final anime in fetched) {
+      if (!seen.add(anime.id)) continue;
+      next = mutate.withAnimeAdded(next, anime.id, anime);
+      // TMDB는 극장판을 TV에 이어 주지 않아 검색에도 안 나온다. 상세를
+      // 가져온 김에 딸려 온 극장판을 같이 넣는다. 여러 기수가 같은 극장판을
+      // 가리키는 일이 흔해서 seen으로 거른다.
+      for (final movie in anime.movies) {
+        final id = 'movie-${movie.id}';
+        if (!seen.add(id) || isInLibrary(id)) continue;
+        next = mutate.withAnimeAdded(next, id, _movieAsAnime(id, movie));
+      }
+    }
+    await _commit(next);
+  }
+
+  /// 보관함에 넣을 꼴로 상세를 채운다. 실패하면 검색에서 받은 값 그대로 둔다.
+  Future<Anime> _fetchForLibrary(Anime anime) async {
+    if (anime.seasons.isNotEmpty || anime.id.startsWith('movie-')) {
+      return anime.copyWith(dropped: false);
+    }
+    try {
+      return (await _apiClient.fetchAnime(
+            anime.id,
+          ))?.copyWith(dropped: false) ??
+          anime.copyWith(dropped: false);
+    } catch (_) {
+      return anime.copyWith(dropped: false);
+    }
+  }
+
+  /// 상세에 딸린 극장판을 보관함에 놓을 한 작품으로 바꾼다.
+  /// id의 'movie-'는 Anime.fromJson이 극장판으로 알아보는 표시이기도 하다.
+  Anime _movieAsAnime(String id, AnimeMovie movie) => Anime(
+    id: id,
+    title: movie.title,
+    originalTitle: '',
+    posterUrl: movie.posterUrl,
+    genres: const [],
+    // 새 화로 들어온 극장판과 같은 말을 쓴다.
+    status: '영화',
+    weekday: '',
+    firstAirDate: movie.releaseDate,
+    seasons: const [],
+    movies: const [],
+    dropped: false,
+    isMovie: true,
+  );
+
   Future<void> deleteAnime(String animeId) async {
     await _commit(mutate.withAnimeRemoved(data, animeId));
   }
@@ -493,8 +560,11 @@ class AppController extends ChangeNotifier {
     );
   }
 
-  Future<void> toggleMovieWatched(AnimeMovie movie) async {
-    await _commit(mutate.withMovieWatchedToggled(data, movie));
+  /// [movieId]는 TV 상세의 극장판 id든 보관함 극장판의 'movie-…' id든 된다.
+  Future<void> toggleMovieWatched(String movieId) async {
+    await _commit(
+      mutate.withMovieWatchedToggled(data, query.movieWatchKey(movieId)),
+    );
   }
 
   // --- 찜 -------------------------------------------------------------------

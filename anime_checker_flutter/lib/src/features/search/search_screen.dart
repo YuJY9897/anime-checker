@@ -45,6 +45,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 Expanded(
                   child: TextField(
                     controller: textController,
+                    // 검색하러 들어온 화면이라 입력 칸을 한 번 더 누르게 할
+                    // 이유가 없다. 바로 키보드가 올라온다.
+                    autofocus: true,
                     textInputAction: TextInputAction.search,
                     decoration: const InputDecoration(hintText: '애니 제목 검색'),
                     onSubmitted: (_) => _submit(),
@@ -98,13 +101,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               onTap: () => _showMembers(context, entry),
                               // 묶음 칸만 버튼이 없으면 옆 카드와 높이가 맞춰져
                               // 아래가 비고, 눌러서 펼친다는 것도 알 수 없다.
-                              actions: [
-                                AnimeCardAction(
-                                  label: '펼쳐 보기',
-                                  filled: true,
-                                  onPressed: () => _showMembers(context, entry),
-                                ),
-                              ],
+                              actions: _seriesActions(
+                                context,
+                                controller,
+                                entry,
+                              ),
                             )
                           : searchResultCard(context, controller, entry.anime!),
                     )
@@ -113,6 +114,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  /// 묶음 칸의 버튼. 시리즈는 한 편씩 고르기보다 통째로 넣는 쪽이 흔해서
+  /// '전부 추가'를 주 버튼으로 둔다. 한 편만 넣고 싶으면 펼쳐서 고른다.
+  List<AnimeCardAction> _seriesActions(
+    BuildContext context,
+    AppController controller,
+    SeriesEntry entry,
+  ) {
+    final left = [
+      for (final anime in entry.members)
+        if (!controller.isInLibrary(anime.id)) anime,
+    ];
+    return [
+      AnimeCardAction(
+        label: left.isEmpty ? '추가됨' : '전부 추가',
+        filled: left.isNotEmpty,
+        onPressed: left.isEmpty ? null : () => _addSeries(context, entry),
+      ),
+      AnimeCardAction(
+        label: '펼쳐 보기',
+        onPressed: () => _showMembers(context, entry),
+      ),
+    ];
+  }
+
+  Future<void> _addSeries(BuildContext context, SeriesEntry entry) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final controller = ref.read(appControllerProvider);
+    // 넣기 전의 보관함 수를 재 둔다. 극장판이 몇 편 딸려 왔는지는 넣어 봐야
+    // 알 수 있어서, 넣은 뒤와 견주는 것 말고는 셀 방법이 없다.
+    final before = controller.libraryAnime.length;
+    try {
+      await controller.addSeries(entry.members);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('보관함에 넣지 못했어요. 기기 저장 공간을 확인해 주세요.')),
+      );
+      return;
+    }
+    final added = controller.libraryAnime.length - before;
+    if (added <= 0) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text('${entry.title} $added편을 보관함에 넣었어요.')),
     );
   }
 

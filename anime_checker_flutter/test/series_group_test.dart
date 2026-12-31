@@ -29,6 +29,27 @@ Anime makeAnime(String id, String title, {int episodes = 2}) => Anime(
 );
 
 void main() {
+  group('극장판 접두어', () {
+    // TMDB 한국어 제목은 극장판에 '극장판 '을 붙인다. 그대로 두면 '/' 앞이
+    // '극장판 Fate'가 되어 같은 작품의 TV판 'Fate/…'와 다른 칸으로 떨어졌다.
+    final tv = makeAnime('63576', 'Fate/kaleid liner 프리즈마☆이리야');
+    final movie = makeAnime(
+      'movie-461083',
+      '극장판 Fate/kaleid liner 프리즈마☆이리야: 설하의 맹세',
+    );
+
+    test('극장판이 같은 시리즈 칸에 들어간다', () {
+      final entries = foldIntoSeries(AppData.empty(), [tv, movie]);
+      expect(entries.length, 1, reason: '두 칸으로 갈리면 안 된다');
+      expect(entries.first.members.map((a) => a.id), ['63576', 'movie-461083']);
+    });
+
+    test('묶음 이름에 극장판이 남지 않는다', () {
+      final entries = foldIntoSeries(AppData.empty(), [tv, movie]);
+      expect(entries.first.title, 'Fate 시리즈');
+    });
+  });
+
   // 진격의 거인(1429)과 진격! 거인중학교(63510)는 TMDB에서 서로 다른 작품이고
   // 제목도 달라 자동으로는 묶이지 않는다. 사람이 묶은 결과를 다룬다.
   final aot = makeAnime('1429', '진격의 거인', episodes: 4);

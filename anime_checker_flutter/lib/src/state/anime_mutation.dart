@@ -121,12 +121,14 @@ AppData withEpisodeWatched(
   return data.copyWith(watchedEpisodes: next);
 }
 
-AppData withMovieWatchedToggled(AppData data, AnimeMovie movie) {
+/// 극장판을 봤는지 뒤집는다. [movieId]는 query.movieWatchKey로 맞춘 키라야,
+/// TV 상세의 극장판 칸과 보관함에 든 극장판이 같은 기록을 본다.
+AppData withMovieWatchedToggled(AppData data, String movieId) {
   final next = Map<String, bool>.from(data.watchedMovies);
-  if (next[movie.id] == true) {
-    next.remove(movie.id);
+  if (next[movieId] == true) {
+    next.remove(movieId);
   } else {
-    next[movie.id] = true;
+    next[movieId] = true;
   }
   return data.copyWith(watchedMovies: next);
 }

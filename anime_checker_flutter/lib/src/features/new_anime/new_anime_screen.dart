@@ -9,6 +9,41 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/scroll_top_area.dart';
 import '../detail/detail_screen.dart';
 
+/// 새 화 목록의 정렬 기준. 보관함과 달리 아직 보관함에 없는 작품이라
+/// 진행률이 없으므로, 방영일과 제목만 고른다.
+enum NewAnimeSort { airDateAsc, airDateDesc, title }
+
+extension NewAnimeSortText on NewAnimeSort {
+  String get label {
+    switch (this) {
+      case NewAnimeSort.airDateAsc:
+        return '방영일 빠른순';
+      case NewAnimeSort.airDateDesc:
+        return '방영일 늦은순';
+      case NewAnimeSort.title:
+        return '제목순';
+    }
+  }
+
+  String get key {
+    switch (this) {
+      case NewAnimeSort.airDateAsc:
+        return 'airDateAsc';
+      case NewAnimeSort.airDateDesc:
+        return 'airDateDesc';
+      case NewAnimeSort.title:
+        return 'title';
+    }
+  }
+
+  static NewAnimeSort fromKey(String key) {
+    for (final value in NewAnimeSort.values) {
+      if (value.key == key) return value;
+    }
+    return NewAnimeSort.airDateAsc;
+  }
+}
+
 class NewAnimeScreen extends ConsumerStatefulWidget {
   const NewAnimeScreen({super.key});
 
@@ -37,6 +72,7 @@ class _NewAnimeScreenState extends ConsumerState<NewAnimeScreen> {
     final controller = ref.watch(appControllerProvider);
     final settings = controller.settings;
     final items = controller.newAnime;
+    final sort = NewAnimeSortText.fromKey(settings.newAnimeSort);
     final years = _years(items);
     if (!initializedFromSettings) {
       final now = DateTime.now();
@@ -58,11 +94,18 @@ class _NewAnimeScreenState extends ConsumerState<NewAnimeScreen> {
           if (typeFilter == 'tv' && anime.isMovie) return false;
           return true;
         }).toList()..sort((a, b) {
-          // 방영일 빠른 순(오름차순)으로 정렬한다.
-          final da = parseDate(a.firstAirDate);
-          final db = parseDate(b.firstAirDate);
-          if (da == null || db == null) return 0;
-          return da.compareTo(db);
+          switch (sort) {
+            case NewAnimeSort.title:
+              return a.title.compareTo(b.title);
+            case NewAnimeSort.airDateAsc:
+            case NewAnimeSort.airDateDesc:
+              final da = parseDate(a.firstAirDate);
+              final db = parseDate(b.firstAirDate);
+              if (da == null || db == null) return 0;
+              return sort == NewAnimeSort.airDateAsc
+                  ? da.compareTo(db)
+                  : db.compareTo(da);
+          }
         });
     return ScrollTopArea(
       builder: (scrollController) => RefreshIndicator(
@@ -162,6 +205,54 @@ class _NewAnimeScreenState extends ConsumerState<NewAnimeScreen> {
                         onChanged: (value) => setState(() {
                           typeFilter = value ?? 'all';
                         }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            // 보관함과 같은 양식으로 둔다. 둘 다 목록 화면이라 세는 자리와
+            // 정렬 자리가 다르면 화면을 옮길 때마다 다시 찾게 된다.
+            if (items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
+                  children: [
+                    Text(
+                      '총 ${filtered.length}개',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    SizedBox(
+                      width:
+                          172 *
+                          MediaQuery.textScalerOf(
+                            context,
+                          ).scale(1).clamp(1.0, 1.4),
+                      child: DropdownButtonFormField<String>(
+                        initialValue: sort.key,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        decoration: const InputDecoration(
+                          labelText: '정렬',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        items: NewAnimeSort.values
+                            .map(
+                              (value) => DropdownMenuItem(
+                                value: value.key,
+                                child: Text(value.label),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            controller.updateSettings(
+                              settings.copyWith(newAnimeSort: value),
+                            );
+                          }
+                        },
                       ),
                     ),
                   ],

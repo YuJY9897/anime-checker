@@ -74,7 +74,19 @@ int watchedCountForSeason(AppData data, Anime anime, AnimeSeason season) {
 int totalEpisodeCount(Anime anime) =>
     mainSeasons(anime).fold(0, (sum, season) => sum + season.episodes.length);
 
+/// 극장판 시청 기록의 키.
+///
+/// 보관함에 한 작품으로 들어온 극장판은 id 앞에 'movie-'가 붙지만, TV 상세의
+/// 극장판 칸은 TMDB id를 그대로 쓴다. 키를 맞추지 않으면 같은 극장판을 한쪽에서
+/// 체크해도 다른 쪽에는 안 보인다.
+String movieWatchKey(String id) =>
+    id.startsWith('movie-') ? id.substring('movie-'.length) : id;
+
 String progressLabel(AppData data, Anime anime) {
+  // 극장판은 회차가 없다. 회차로 세면 늘 '0화'라 '정보 확인 중'만 뜬다.
+  if (anime.isMovie) {
+    return isMovieWatched(data, movieWatchKey(anime.id)) ? '봤어요' : '아직 안 봤어요';
+  }
   final total = totalEpisodeCount(anime);
   final watched = watchedCount(data, anime);
   if (total == 0) return '정보 확인 중';

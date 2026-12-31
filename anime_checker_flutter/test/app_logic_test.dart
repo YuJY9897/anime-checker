@@ -8,6 +8,7 @@ import 'package:anime_checker_flutter/src/core/format/genre_text.dart';
 import 'package:anime_checker_flutter/src/data/local/local_repository.dart';
 import 'package:anime_checker_flutter/src/data/models/models.dart';
 import 'package:anime_checker_flutter/src/data/sample/sample_data.dart';
+import 'package:anime_checker_flutter/src/features/home/home_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeRepository extends LocalRepository {
@@ -51,6 +52,47 @@ class BrokenSaveRepository extends LocalRepository {
   @override
   Future<void> save(AppData data) async =>
       throw const FileSystemException('저장할 공간이 없습니다.');
+}
+
+/// 저장을 세는 저장소. 여러 작품을 한 번에 넣을 때 저장이 몇 번 일어나는지 본다.
+class CountingRepository extends LocalRepository {
+  AppData saved = AppData.empty();
+  int saveCount = 0;
+
+  @override
+  Future<AppData> load() async => saved;
+
+  @override
+  Future<void> save(AppData data) async {
+    saved = data;
+    saveCount += 1;
+  }
+}
+
+/// id마다 다른 상세를 주는 가짜. 극장판이 딸린 TV를 흉내 낸다.
+class SeriesApiClient extends AnimeApiClient {
+  SeriesApiClient(this.details);
+
+  final Map<String, Anime> details;
+  int calls = 0;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Future<Anime?> fetchAnime(String id) async {
+    calls += 1;
+    return details[id];
+  }
+
+  @override
+  Future<List<Anime>> search(String query) async => const [];
+
+  @override
+  Future<List<Anime>> fetchNewAnime() async => const [];
+
+  @override
+  Future<List<NewsArticle>> fetchNews() async => const [];
 }
 
 class FakeApiClient extends AnimeApiClient {
@@ -847,6 +889,138 @@ void main() {
       expect(controller.data.seriesGroups.length, 1);
     });
   });
+
+  group('시리즈 전부 추가', () {
+    // 극장판이 딸린 TV 두 편. 두 기수가 같은 극장판을 가리키는 흔한 꼴이다.
+    (CountingRepository, SeriesApiClient, List<Anime>) fixture() {
+      const movie = AnimeMovie(
+        id: '501',
+        title: '페이트 극장판',
+        posterUrl: '',
+        releaseDate: '2017-10-14',
+        runtime: 0,
+      );
+      final one = makeTestAnime('1', '페이트/제로');
+      final two = makeTestAnime('2', '페이트/스테이 나이트');
+      final details = {
+        '1': withMovies(one, const [movie]),
+        '2': withMovies(two, const [movie]),
+      };
+      return (CountingRepository(), SeriesApiClient(details), [one, two]);
+    }
+
+    test('TV와 딸린 극장판을 함께 넣고, 같은 극장판은 한 번만 넣는다', () async {
+      final (repo, api, members) = fixture();
+      final controller = AppController(repo, api);
+
+      await controller.addSeries(members);
+
+      expect(controller.isInLibrary('1'), isTrue);
+      expect(controller.isInLibrary('2'), isTrue);
+      expect(
+        controller.isInLibrary('movie-501'),
+        isTrue,
+        reason: '검색에 안 나오는 극장판이 상세를 타고 들어와야 한다',
+      );
+      expect(
+        controller.libraryAnime.length,
+        3,
+        reason: '두 기수가 가리킨 같은 극장판이 두 번 들어가면 안 된다',
+      );
+      expect(
+        controller.data.animeList['movie-501']?.isMovie,
+        isTrue,
+        reason: '극장판으로 표시돼야 보관함 칩과 새 화 필터에 걸린다',
+      );
+    });
+
+    test('작품이 몇이든 저장은 한 번만 한다', () async {
+      final (repo, api, members) = fixture();
+      final controller = AppController(repo, api);
+
+      await controller.addSeries(members);
+
+      expect(repo.saveCount, 1, reason: '작품마다 저장하면 중간에 끊겼을 때 반만 든 보관함이 남는다');
+    });
+
+    test('이미 있는 작품은 다시 받아 오지 않는다', () async {
+      final (repo, api, members) = fixture();
+      final controller = AppController(repo, api);
+
+      await controller.addAnime(members.first);
+      final before = api.calls;
+      await controller.addSeries(members);
+
+      expect(api.calls - before, 1, reason: '남은 한 편만 받아야 한다');
+    });
+  });
+
+  group('새 화 정렬', () {
+    final a = target('가', '2026-01-10');
+    final b = target('나', '2026-03-20');
+    final unknown = target('다', '');
+    // todayTargets가 주는 차례: 새 화가 최근인 것부터, 날짜를 모르는 것은 뒤.
+    final given = [b, a, unknown];
+
+    List<String> titlesOf(NewEpisodeSort sort) => sortNewEpisodes(
+      given,
+      sort,
+      AppController(FakeRepository(), FakeApiClient()),
+    ).map((t) => t.anime.title).toList();
+
+    test('최신순은 받은 차례 그대로', () {
+      expect(titlesOf(NewEpisodeSort.recentEpisode), ['나', '가', '다']);
+    });
+
+    test('오래된순에서 날짜를 모르는 작품이 맨 위로 오지 않는다', () {
+      expect(
+        titlesOf(NewEpisodeSort.oldestEpisode),
+        ['가', '나', '다'],
+        reason: '단순히 뒤집으면 날짜 모르는 작품이 1등이 된다',
+      );
+    });
+
+    test('제목순', () {
+      expect(titlesOf(NewEpisodeSort.title), ['가', '나', '다']);
+    });
+  });
+
+  group('극장판 시청 기록', () {
+    test('TV 상세에서 체크한 극장판이 보관함 극장판에도 보인다', () async {
+      final controller = AppController(CountingRepository(), FakeApiClient());
+
+      // TV 상세의 극장판 칸은 TMDB id를 그대로 쓴다.
+      await controller.toggleMovieWatched('501');
+
+      expect(
+        controller.isMovieWatched('movie-501'),
+        isTrue,
+        reason: '보관함에 든 같은 극장판이 안 본 것으로 보이면 안 된다',
+      );
+    });
+
+    test('보관함 극장판에서 체크한 것이 TV 상세에도 보인다', () async {
+      final controller = AppController(CountingRepository(), FakeApiClient());
+
+      await controller.toggleMovieWatched('movie-501');
+
+      expect(controller.isMovieWatched('501'), isTrue);
+    });
+
+    test('극장판 진행률은 회차 대신 봤는지로 적는다', () async {
+      final controller = AppController(CountingRepository(), FakeApiClient());
+      final movie = asMovie(makeTestAnime('movie-501', '페이트 극장판'));
+
+      expect(
+        controller.progressLabel(movie),
+        '아직 안 봤어요',
+        reason: '회차가 없다고 정보 확인 중이라고 하면 안 된다',
+      );
+
+      await controller.toggleMovieWatched(movie.id);
+      expect(controller.progressLabel(movie), '봤어요');
+    });
+  });
 }
 
 Anime makeTestAnime(String id, String title) => Anime(
@@ -861,4 +1035,47 @@ Anime makeTestAnime(String id, String title) => Anime(
   seasons: const [],
   movies: const [],
   dropped: false,
+);
+
+/// Anime.copyWith는 dropped만 바꾸므로, 극장판을 붙인 상세는 새로 만든다.
+Anime withMovies(Anime anime, List<AnimeMovie> movies) => Anime(
+  id: anime.id,
+  title: anime.title,
+  originalTitle: anime.originalTitle,
+  posterUrl: anime.posterUrl,
+  genres: anime.genres,
+  status: anime.status,
+  weekday: anime.weekday,
+  firstAirDate: anime.firstAirDate,
+  seasons: anime.seasons,
+  movies: movies,
+  dropped: anime.dropped,
+);
+
+/// 극장판으로 표시한 사본. copyWith는 dropped만 바꾼다.
+Anime asMovie(Anime anime) => Anime(
+  id: anime.id,
+  title: anime.title,
+  originalTitle: anime.originalTitle,
+  posterUrl: anime.posterUrl,
+  genres: anime.genres,
+  status: '영화',
+  weekday: '',
+  firstAirDate: anime.firstAirDate,
+  seasons: const [],
+  movies: const [],
+  dropped: false,
+  isMovie: true,
+);
+
+EpisodeTarget target(String title, String airDate) => EpisodeTarget(
+  anime: makeTestAnime('t-$title', title),
+  season: AnimeSeason(
+    number: 1,
+    name: '시즌 1',
+    subtitle: '',
+    posterUrl: '',
+    episodes: [Episode(number: 1, title: '1화', airDate: airDate)],
+  ),
+  episode: Episode(number: 1, title: '1화', airDate: airDate),
 );

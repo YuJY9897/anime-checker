@@ -109,7 +109,7 @@ List<SeriesEntry> _fold(
   for (final anime in items) {
     if (keyOf.containsKey(anime.id)) continue;
     if (data.unlinkedAnime[anime.id] == true) continue;
-    final title = anime.title.trim().toLowerCase();
+    final title = _withoutKind(anime.title).toLowerCase();
     for (final key in keys) {
       if (title == key || title.startsWith('$key ')) {
         keyOf[anime.id] = key;
@@ -268,9 +268,15 @@ List<Anime> suggestSeriesMates(AppData data, Anime anime) {
 /// Re:제로와 Re:크리에이터즈처럼 아무 상관 없는 작품이 서로 추천됐다.
 String _seriesKey(String title) => _seriesPrefix(title).toLowerCase();
 
+/// TMDB 한국어 제목은 극장판에 '극장판 '을 붙인다. 그대로 두면 '/' 앞이
+/// '극장판 Fate'가 되어 같은 작품의 TV판 'Fate/…'와 다른 칸으로 떨어진다.
+/// 작품 이름이 아니라 종류를 가리키는 말이라 묶을 때는 떼고 본다.
+String _withoutKind(String title) =>
+    title.trim().replaceFirst(RegExp(r'^극장판\s+'), '');
+
 /// 제목에 적힌 그대로의 앞부분. 묶음 이름에 쓰려고 대소문자를 남긴다.
 String _seriesPrefix(String title) {
-  final trimmed = title.trim();
+  final trimmed = _withoutKind(title);
   if (trimmed.isEmpty) return '';
   // 목록 순서대로 찾으면 ':'이 '/'보다 앞에 있는 제목에서 부제까지 앞부분에
   // 들어간다. 제목에서 가장 앞에 오는 구분자를 쓴다.

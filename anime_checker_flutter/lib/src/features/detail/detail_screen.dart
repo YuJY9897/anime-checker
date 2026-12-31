@@ -339,6 +339,15 @@ class DetailScreen extends ConsumerWidget {
                     child: const Text('추가'),
                   )
                 else ...[
+                  // 극장판은 회차가 없어 아래에 체크할 목록이 안 생긴다.
+                  // 여기서 봤는지만 뒤집는다.
+                  if (anime.isMovie)
+                    FilledButton(
+                      onPressed: () => controller.toggleMovieWatched(anime.id),
+                      child: Text(
+                        controller.isMovieWatched(anime.id) ? '봤음 취소' : '봤어요',
+                      ),
+                    ),
                   OutlinedButton(
                     onPressed: () => controller.toggleDropped(anime.id),
                     child: Text(controller.isDropped(anime.id) ? '복귀' : '보류'),
@@ -525,7 +534,7 @@ class DetailScreen extends ConsumerWidget {
       if (accepted != true) return;
       await controller.addAnime(anime);
     }
-    await controller.toggleMovieWatched(movie);
+    await controller.toggleMovieWatched(movie.id);
   }
 
   void _confirmDelete(
